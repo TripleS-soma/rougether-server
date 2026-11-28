@@ -31,6 +31,23 @@ sha256sum --check --status <<'JARS'
 2d0f2b7b33cd00ad7201ae2a7504f9c94c363374e915a27f900bbeeb0a92677b  admin-api.jar
 d0cddb42c2d814425c3830358f1014e5548d89054fc25fcfc139307856313024  batch.jar
 JARS
+# The deployment account owns the programs; the capability-free JVM runs as uid/gid 0.
+# Grant only the root group read access on the three verified program files.
+jars=(user-api.jar admin-api.jar batch.jar)
+mounts=()
+for jar in "${jars[@]}"; do
+  test -f "$jar" && test ! -L "$jar"
+  chgrp 0 -- "$jar"
+  chmod g+r -- "$jar"
+  mounts+=(--mount "type=bind,src=$RUNTIME_JARS/$jar,dst=/app/$jar,readonly")
+done
+docker run --rm -i --pull never --network none --read-only --user 0:0 --cap-drop ALL \
+  --security-opt no-new-privileges --workdir /app "${mounts[@]}" --entrypoint sha256sum \
+  eclipse-temurin@sha256:f9e65324a37f28209ce7dd0e5149a7aa954520ed936fb87813cf6ded2400a112 -c --status <<'CONTAINER_JARS'
+8ae9387d6b4c8bb0741a058170c43c15518db6c00116c03fc77d4dfb91f094a2  user-api.jar
+2d0f2b7b33cd00ad7201ae2a7504f9c94c363374e915a27f900bbeeb0a92677b  admin-api.jar
+d0cddb42c2d814425c3830358f1014e5548d89054fc25fcfc139307856313024  batch.jar
+CONTAINER_JARS
 test "$(docker volume inspect -f '{{.Name}}' rougether-rehearsal_stage-tls)" = rougether-rehearsal_stage-tls
 test -x "$base/runtime-identity/aws_signing_helper"
 for identity in user admin; do test -s "$base/runtime-identity/$identity/config"; done
