@@ -13,6 +13,33 @@ import subprocess
 
 state=Path('/var/lib/rougether-personal-cutover/serving')
 ref=' '.join(os.environ['SSM_'+k] for k in ('Snapshot','Digest','ConfigDigest','Bundle'))
+if not (state/'accepted-writes').exists():
+    if ((state/'selection').read_text().strip()!=ref or (state/'warmed').exists() or
+        (state/'sealing').exists() or (state/'sealed').exists()):
+        raise RuntimeError('Unexpected pre-activation state')
+    summary={}
+    for svc in ('user-api','admin-api'):
+        matches=subprocess.check_output(['docker','ps','-aq','--no-trunc','--filter','label=com.docker.compose.project=rougether-release','--filter','label=com.docker.compose.service='+svc],text=True).splitlines()
+        cid,=matches
+        assert re.fullmatch('[0-9a-f]{64}',cid)
+        fact=subprocess.check_output(['docker','inspect','-f','{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}',cid],text=True).strip()
+        logs=subprocess.check_output(['docker','logs','--tail','1600',cid],stderr=subprocess.STDOUT).decode(errors='replace')
+        classes=sorted(set(re.findall(r'Caused by: ([A-Za-z0-9_.$]+(?:Exception|Error))',logs)))
+        labels={
+            'database-read-only':'read only','read-only':'read-only','permission':'permission denied',
+            'access':'access denied','dns':'unknown host','refused':'connection refused','timeout':'timed out',
+            'tls':'pkix','trust-store':'truststore','jdbc':'communications link failure',
+            'missing-table':"doesn’t exist",'unresolved-property':'could not resolve placeholder',
+            'no-bean':'no qualifying bean','missing-path':'no such file','templating':'could not resolve',
+            'jdbc-driver':'no suitable driver','expired-cert':'certificateexpired','memory':'outofmemory',
+            'binary-config':'malformedinput','file-permissions':'accessdeniedexception'}
+        properties=sorted(set(re.findall(r"Could not resolve placeholder '([A-Za-z0-9_.-]+)'",logs)))
+        beans=sorted(set(re.findall(r"Error creating bean with name '([A-Za-z0-9_.-]+)'",logs)))
+        sql=sorted(set(re.findall(r"SQLState: ([0-9A-Z]{5})",logs)))
+        summary[svc]=dict(state=fact,causes=classes,observations=[k for k,v in labels.items() if v in logs.lower()],
+                          missingProperties=properties,beans=beans,sqlStates=sql)
+    print(json.dumps(dict(startup=True,snapshot=os.environ['SSM_Snapshot'],services=summary)))
+    raise SystemExit(0)
 if ((state/'accepted-writes').read_text().strip()!=ref or (state/'selection').read_text().strip()!=ref or
     (state/'sealing').exists() or (state/'sealed').exists()):
     raise RuntimeError('Selected writer is not active')

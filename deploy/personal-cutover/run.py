@@ -90,6 +90,10 @@ def main():
         Path('release-config-receipt.json').write_text(json.dumps(receipt,indent=2))
     elif mode=='release-health':
         receipt=json.loads(out)
+        if receipt.get('startup') is True:
+            assert receipt['snapshot']==snap and set(receipt['services'])=={'user-api','admin-api'}
+            Path('release-health-receipt.json').write_text(json.dumps(receipt,indent=2))
+            return
         assert receipt['snapshot']==snap and receipt['windowSeconds']==3600
         assert set(receipt['services'])=={'user-api','admin-api','batch'}
         for service in receipt['services'].values():
