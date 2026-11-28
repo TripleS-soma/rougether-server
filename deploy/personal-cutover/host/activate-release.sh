@@ -57,15 +57,61 @@ if [[ -f "$state/accepted-writes" ]]; then
   test "$(probe admin-api 8081 /admin/health)" = 200
   test "$(probe batch 8082 /actuator/health)" = 200
 else
-  # A partially applied activation may have accepted writes. Seal and reconcile that case.
-  test ! -e "$state/activating"
-  verify_origins warm
+  # The gateway shares the clients subnet with three fixed app addresses.
+  # Compose otherwise allocates the absent batch address to it during warm-up.
+  network=rougether-release_clients
+  docker network inspect "$network" | python3 -c '
+import json,sys
+n,=json.load(sys.stdin)
+assert n["Labels"]["com.docker.compose.project"]=="rougether-release"
+assert n["Labels"]["com.docker.compose.network"]=="clients"
+assert [i["Subnet"] for i in n["IPAM"]["Config"] if ":" not in i["Subnet"]]==["172.29.242.0/28"]
+for c in (n["Containers"] or {}).values():
+    ip=c["IPv4Address"].split("/")[0]
+    if ip=="172.29.242.2": assert c["Name"]=="rougether-release-user-api-1"
+    if ip=="172.29.242.3": assert c["Name"]=="rougether-release-admin-api-1"
+    if ip=="172.29.242.4": assert c["Name"] in ("rougether-release-gateway-1","rougether-release-batch-1")
+    if ip=="172.29.242.5": assert c["Name"]=="rougether-release-gateway-1"
+'
+  cat > "$state/gateway-network.pending" <<'GATEWAY_NETWORK'
+services:
+  gateway:
+    networks:
+      clients:
+        ipv4_address: 172.29.242.5
+GATEWAY_NETWORK
+  mv "$state/gateway-network.pending" "$state/gateway-network.yaml"
+  compose+=(-f "$state/gateway-network.yaml")
+  "${compose[@]}" --profile writer config --quiet
   test "$(echo "SELECT @@super_read_only,OPTIONS FROM information_schema.schemata_extensions WHERE schema_name=DATABASE()" | sql)" = $'1\tREAD ONLY=1'
-  echo 'SHOW BINARY LOG STATUS' | sql > "$state/before-writes.pending"
-  test -s "$state/before-writes.pending"
-  mv "$state/before-writes.pending" "$state/before-writes"
-  printf '%s\n' "$ref" > "$state/activating.pending"
-  mv "$state/activating.pending" "$state/activating"
+  if [[ -e "$state/activating" ]]; then
+    # Resume forward on this database only. Preserve any earlier committed transactions.
+    test "$SSM_Snapshot" = 20261129-0611
+    test "$(cat "$state/activating")" = "$ref"
+    test -s "$state/before-writes"
+    db=$("${compose[@]}" ps -q mysql)
+    [[ "$db" =~ ^[a-f0-9]{64}$ ]]
+    docker inspect "$db" | python3 -c 'import json,sys; c,=json.load(sys.stdin); assert c["Config"]["Labels"]["com.docker.compose.project"]=="rougether-release" and c["Config"]["Labels"]["com.docker.compose.service"]=="mysql"; assert [m["Source"] for m in c["Mounts"] if m["Destination"]=="/var/lib/mysql"]==[sys.argv[1]]' "$DB_RELEASE_DATA"
+    for svc in gateway db-proxy batch user-api admin-api; do
+      test -z "$("${compose[@]}" --profile writer ps -q "$svc")"
+    done
+    # The original binlog and position must still exist on this same volume.
+    echo 'SHOW BINARY LOGS' | sql | python3 -c '
+import sys
+from pathlib import Path
+start=Path(sys.argv[1]).read_text().split("\t")
+assert len(start)>=2 and start[1].strip().isdigit()
+logs={r[0]:int(r[1]) for r in (line.split("\t") for line in sys.stdin)}
+assert start[0] in logs and 4<=int(start[1])<=logs[start[0]]
+' "$state/before-writes"
+  else
+    verify_origins warm
+    echo 'SHOW BINARY LOG STATUS' | sql > "$state/before-writes.pending"
+    test -s "$state/before-writes.pending"
+    mv "$state/before-writes.pending" "$state/before-writes"
+    printf '%s\n' "$ref" > "$state/activating.pending"
+    mv "$state/activating.pending" "$state/activating"
+  fi
   fail_closed() {
     local rc=$?
     trap - EXIT
@@ -80,6 +126,9 @@ else
   }
   trap fail_closed EXIT
   CUTOVER_MODE=maintenance "${compose[@]}" up -d --no-deps gateway >/dev/null
+  gateway=$("${compose[@]}" ps -q gateway)
+  test "$(docker inspect -f '{{(index .NetworkSettings.Networks "rougether-release_clients").IPAddress}}' "$gateway")" = 172.29.242.5
+  "${compose[@]}" up -d --no-deps db-proxy >/dev/null
   "${compose[@]}" stop --timeout 45 user-api admin-api >/dev/null
   echo 'SET PERSIST super_read_only=OFF; SET PERSIST read_only=OFF; SET SESSION lock_wait_timeout=7; ALTER DATABASE rougether READ ONLY=0;' | sql >/dev/null
   test "$(echo "SELECT @@global.read_only,@@global.super_read_only,LOCATE('READ ONLY=1',COALESCE(OPTIONS,'')) FROM information_schema.schemata_extensions WHERE schema_name=DATABASE()" | sql)" = $'0\t0\t0'
