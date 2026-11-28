@@ -36,7 +36,11 @@ if not (state/'accepted-writes').exists():
         properties=sorted(set(re.findall(r"Could not resolve placeholder '([A-Za-z0-9_.-]+)'",logs)))
         beans=sorted(set(re.findall(r"Error creating bean with name '([A-Za-z0-9_.-]+)'",logs)))
         sql=sorted(set(re.findall(r"SQLState: ([0-9A-Z]{5})",logs)))
-        summary[svc]=dict(state=fact,causes=classes,observations=[k for k,v in labels.items() if v in logs.lower()],
+        denied=[line.lower() for line in logs.splitlines() if 'permission denied' in line.lower()]
+        fixed=['/app/app.jar','sha256sum','/tmp','/run/rougether/config','/run/rougether-identity','/bin/sh','/opt/java','/app','/dev/null','/usr/bin','java','trust.p12']
+        jar=Path('/home/ubuntu/rougether-stage')/(svc+'.jar')
+        st=jar.stat()
+        summary[svc]=dict(state=fact,causes=classes,deniedPaths=[x for x in fixed if any(x in line for line in denied)],jarOwner=st.st_uid,jarMode=oct(st.st_mode & 0o777),observations=[k for k,v in labels.items() if v in logs.lower()],
                           missingProperties=properties,beans=beans,sqlStates=sql)
     print(json.dumps(dict(startup=True,snapshot=os.environ['SSM_Snapshot'],services=summary)))
     raise SystemExit(0)
