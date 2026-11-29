@@ -1,5 +1,6 @@
 """Pin each SSM document to its reviewed content and target machine."""
 import hashlib
+import ipaddress
 import json
 from pathlib import Path
 import re
@@ -10,10 +11,21 @@ REGION = 'ap-northeast-2'
 BUCKET = 'rougether-cutover-940482450790-artifacts'
 NODE = 'mi-017285f379d04931f'
 INSTANCE = 'rougether-fallback-stage'
-def document(mode, machine):
-    assert mode in ('enroll','restore','fixture','furniture-check','runtime-enroll','runtime-check','standby-check','renewal-check','clone-sealed-db','release-config','prepare-db-users','prepare-release','warm-release','activate-release','seal-release','release-health') and re.fullmatch(r'i-[0-9a-f]{17}',machine)
+def operator_network(instance):
+    port, = [p for p in instance['networking']['ports'] if p['fromPort'] == p['toPort'] == 22 and p['protocol'] == 'tcp']
+    cidr, = port['cidrs']
+    address = ipaddress.IPv4Network(cidr, strict=True)
+    if address.prefixlen != 32 or not address.network_address.is_global or port.get('ipv6Cidrs'):
+        raise ValueError('Expected a single trusted operator address')
+    return str(address)
+
+def document(mode, machine, operator=None):
+    assert mode in ('enroll','restore','fixture','furniture-check','runtime-enroll','runtime-check','standby-check','renewal-check','clone-sealed-db','release-config','prepare-db-users','prepare-release','warm-release','activate-release','seal-release','release-health','open-admin') and re.fullmatch(r'i-[0-9a-f]{17}',machine)
     source = (HERE / 'host' / (mode+'.sh')).read_text().replace('EXPECTED_MACHINE',machine)
     params = {}
+    if mode == 'open-admin':
+        assert operator and ipaddress.IPv4Network(operator).prefixlen == 32
+        params['OperatorCidr'] = {'type':'String','allowedValues':[operator],'interpolationType':'ENV_VAR'}
     if mode == 'prepare-release':
         files = [
             'runtime/compose.apps.yaml', 'runtime/compose.identity.yaml', 'runtime/compose.database.yaml',

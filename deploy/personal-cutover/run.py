@@ -7,7 +7,7 @@ import re
 import time
 import boto3
 from botocore.config import Config
-from documents import ACCOUNT, REGION, BUCKET, NODE, INSTANCE, document
+from documents import ACCOUNT, REGION, BUCKET, NODE, INSTANCE, document, operator_network
 
 def main():
     aws = boto3.Session(region_name=REGION)
@@ -19,10 +19,13 @@ def main():
     node,=ssm.describe_instance_information(Filters=[{'Key':'InstanceIds','Values':[NODE]}])['InstanceInformationList']
     assert node['PingStatus']=='Online' and node['IPAddress']==instance['privateIpAddress']
     mode=os.environ['CANDIDATE_MODE']
-    name,raw=document(mode,instance['supportCode'].split('/')[-1])
+    operator = operator_network(instance) if mode == 'open-admin' else None
+    name,raw=document(mode,instance['supportCode'].split('/')[-1],operator)
     stored=ssm.get_document(Name=name,DocumentVersion='1',DocumentFormat='JSON')
     assert json.loads(stored['Content'])==json.loads(raw)
     params={}
+    if mode == 'open-admin':
+        params = {'OperatorCidr': [operator]}
     if mode in ('restore','fixture','release-config'):
         snap=os.environ['SNAPSHOT'];digest=os.environ['DIGEST']
         assert re.fullmatch(r'[a-f0-9]{64}',digest)
@@ -84,6 +87,10 @@ def main():
         assert re.fullmatch(r'-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+\n-----END CERTIFICATE-----',out)
         certificate = 'transport-cert.pem' if mode=='enroll' else 'runtime-ca.crt'
         Path(certificate).write_text(out+'\n')
+    elif mode=='open-admin':
+        receipt=json.loads(out)
+        assert receipt=={'operatorListener':True,'untrustedStatus':403}
+        Path('open-admin-receipt.json').write_text(json.dumps(receipt))
     elif mode=='release-config':
         receipt=json.loads(out)
         assert receipt=={'sealedConfig':True,'connected':False,'services':3,'privateTls':True,'digest':digest}
