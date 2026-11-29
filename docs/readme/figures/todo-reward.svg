@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 348" width="720" height="348" role="img" aria-labelledby="title desc">
+  <title id="title">투두 완료 한 건의 커밋과 롤백</title>
+  <desc id="desc">당일 기본 보상 90코인을 받은 회원의 예. 회원과 지갑을 잠그고 완료 상태, 코인과 원장, 방 성장치를 함께 커밋한다. 중간 실패는 전부 롤백되고 성공 후 재요청은 409다.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#56817b"/>
+    </marker>
+    <marker id="warn" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#9e452b"/>
+    </marker>
+  </defs>
+  <g font-family="system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">
+    <rect x="1" y="1" width="718" height="346" rx="12" fill="#fff" stroke="#cddbd8" stroke-width="1.5"/>
+    <text x="24" y="41" fill="#18353b" font-size="22" font-weight="700" text-anchor="start">오늘 기본 보상 90 / 100코인인 회원</text>
+    <rect x="20" y="63" width="680" height="149" rx="8" fill="#f1f7f5" stroke="#cddbd8" stroke-width="1.5"/>
+    <text x="38" y="94" fill="#17665c" font-size="19" font-weight="700" text-anchor="start">MySQL 트랜잭션</text>
+    <rect x="37" y="110" width="172" height="64" rx="8" fill="#fff" stroke="#cddbd8" stroke-width="1.5"/>
+    <text x="123.0" y="149.0" fill="#18353b" font-size="20" font-weight="650" text-anchor="middle">회원 → 지갑 잠금</text>
+    <path d="M209 142 H240" fill="none" stroke="#56817b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <rect x="245" y="110" width="226" height="64" rx="8" fill="#fff" stroke="#cddbd8" stroke-width="1.5"/>
+    <text x="358" y="135" fill="#18353b" font-size="20" font-weight="650" text-anchor="middle">투두 완료 기록</text>
+    <text x="358" y="158" fill="#3d565a" font-size="16" font-weight="500" text-anchor="middle">코인 원장과 방 성장 반영</text>
+    <path d="M471 142 H506" fill="none" stroke="#56817b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <rect x="511" y="110" width="157" height="64" rx="8" fill="#e9f4f1" stroke="#56817b" stroke-width="1.5"/>
+    <text x="589.5" y="149.0" fill="#18353b" font-size="20" font-weight="650" text-anchor="middle">함께 커밋</text>
+    <text x="38" y="197" fill="#9e452b" font-size="16" font-weight="620" text-anchor="start">지갑 처리에서 실패하면 전체 롤백</text>
+    <rect x="20" y="230" width="329" height="97" rx="8" fill="#e9f4f1" stroke="#cddbd8" stroke-width="1.5"/>
+    <text x="38" y="259" fill="#17665c" font-size="20" font-weight="700" text-anchor="start">첫 요청   201</text>
+    <text x="38" y="292" fill="#18353b" font-size="19" font-weight="500" text-anchor="start">기본 코인 +10, 방 성장 +10</text>
+    <rect x="364" y="230" width="336" height="97" rx="8" fill="#fff" stroke="#cddbd8" stroke-width="1.5"/>
+    <text x="381" y="259" fill="#18353b" font-size="20" font-weight="700" text-anchor="start">같은 투두 재요청   409</text>
+    <text x="381" y="292" fill="#18353b" font-size="19" font-weight="500" text-anchor="start">이미 완료됨, 추가 지급 0</text>
+  </g>
+</svg>
