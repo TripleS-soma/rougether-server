@@ -23,9 +23,13 @@ assert host.is_private and operator.prefixlen==32 and operator.network_address.i
 PY
 gateway=$(docker ps -q --filter label=com.docker.compose.project=rougether-release --filter label=com.docker.compose.service=gateway)
 test -n "$gateway"
-image=$(docker inspect -f '{{.Config.Image}}' "$gateway")
+image=$(docker inspect "$gateway" | python3 -c 'import json,sys;print(json.load(sys.stdin)[0]["Config"]["Image"])')
 test "$image" = caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
-mount_at() { docker inspect -f "{{range .Mounts}}{{if eq .Destination \"$1\"}}{{.$2}}{{end}}{{end}}" "$gateway"; }
+mount_at() {
+    docker inspect "$gateway" | python3 -c 'import json,sys
+m,=[v for v in json.load(sys.stdin)[0]["Mounts"] if v["Destination"]==sys.argv[1]]
+print(m[sys.argv[2]])' "$1" "$2"
+}
 admin_config=$(mount_at /etc/caddy/admin.Caddyfile Source)
 origin_file=$(mount_at /run/rougether-admin-origin Source)
 storage=$(mount_at /data Name)
@@ -46,8 +50,9 @@ import /etc/caddy/admin.Caddyfile
 CADDY
 chmod 0444 "$directory/Caddyfile"
 if docker container inspect "$app" >/dev/null 2>&1; then
-    test "$(docker inspect -f '{{index .Config.Labels "rougether.operator-listener"}}' "$app")" = "$SSM_OperatorCidr"
-    test "$(docker inspect -f '{{.State.Running}}' "$app")" = true
+    docker inspect "$app" | python3 -c 'import json,sys
+c,=json.load(sys.stdin)
+assert c["Config"]["Labels"]["rougether.operator-listener"]==sys.argv[1] and c["State"]["Running"]' "$SSM_OperatorCidr"
 else
     docker run -d --pull never --name "$app" --restart unless-stopped \
         --label "rougether.operator-listener=$SSM_OperatorCidr" \
