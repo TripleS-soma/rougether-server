@@ -87,6 +87,10 @@ def main():
         assert re.fullmatch(r'-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+\n-----END CERTIFICATE-----',out)
         certificate = 'transport-cert.pem' if mode=='enroll' else 'runtime-ca.crt'
         Path(certificate).write_text(out+'\n')
+    elif mode=='public-admin':
+        receipt=json.loads(out)
+        assert receipt=={'login':200,'anonymousUsers':302,'anonymousAdminApi':302,'diagnostics':404,'userHealth':200}
+        Path('public-admin-receipt.json').write_text(json.dumps(receipt))
     elif mode=='open-admin':
         receipt=json.loads(out)
         assert receipt=={'operatorListener':True,'untrustedStatus':403}

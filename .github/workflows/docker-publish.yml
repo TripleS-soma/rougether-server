@@ -9,7 +9,7 @@ on:
       personal_candidate:
         description: '개인 AWS에서 격리 운영 DB를 준비하는 단계'
         type: choice
-        options: ['off', enroll, restore, fixture, furniture-check, runtime-enroll, runtime-check, standby-check, renewal-check, clone-sealed-db, release-config, prepare-db-users, prepare-release, warm-release, activate-release, seal-release, release-health, open-admin, furniture-prepare, furniture-enable, furniture-pause]
+        options: ['off', enroll, restore, fixture, furniture-check, runtime-enroll, runtime-check, standby-check, renewal-check, clone-sealed-db, release-config, prepare-db-users, prepare-release, warm-release, activate-release, seal-release, release-health, open-admin, public-admin, furniture-prepare, furniture-enable, furniture-pause]
         default: 'off'
       candidate_snapshot:
         description: '격리 복원 시점 YYYYMMDD-HHMM'
@@ -539,7 +539,7 @@ jobs:
         run: python3 deploy/personal-stage/publish.py
 
   personal-candidate:
-    if: github.event_name == 'workflow_dispatch' && (inputs.personal_candidate == 'enroll' || inputs.personal_candidate == 'restore' || inputs.personal_candidate == 'fixture' || inputs.personal_candidate == 'furniture-check' || inputs.personal_candidate == 'runtime-enroll' || inputs.personal_candidate == 'runtime-check' || inputs.personal_candidate == 'standby-check' || inputs.personal_candidate == 'renewal-check' || inputs.personal_candidate == 'clone-sealed-db' || inputs.personal_candidate == 'release-config' || inputs.personal_candidate == 'prepare-db-users' || inputs.personal_candidate == 'prepare-release' || inputs.personal_candidate == 'warm-release' || inputs.personal_candidate == 'activate-release' || inputs.personal_candidate == 'seal-release' || inputs.personal_candidate == 'release-health' || inputs.personal_candidate == 'open-admin') && !inputs.personal_stage_https && !inputs.deploy_furniture_ai && !inputs.rotate_llm_key && !inputs.force_verification
+    if: github.event_name == 'workflow_dispatch' && (inputs.personal_candidate == 'enroll' || inputs.personal_candidate == 'restore' || inputs.personal_candidate == 'fixture' || inputs.personal_candidate == 'furniture-check' || inputs.personal_candidate == 'runtime-enroll' || inputs.personal_candidate == 'runtime-check' || inputs.personal_candidate == 'standby-check' || inputs.personal_candidate == 'renewal-check' || inputs.personal_candidate == 'clone-sealed-db' || inputs.personal_candidate == 'release-config' || inputs.personal_candidate == 'prepare-db-users' || inputs.personal_candidate == 'prepare-release' || inputs.personal_candidate == 'warm-release' || inputs.personal_candidate == 'activate-release' || inputs.personal_candidate == 'seal-release' || inputs.personal_candidate == 'release-health' || inputs.personal_candidate == 'open-admin' || inputs.personal_candidate == 'public-admin') && !inputs.personal_stage_https && !inputs.deploy_furniture_ai && !inputs.rotate_llm_key && !inputs.force_verification
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: personal-aws-candidate
@@ -591,6 +591,7 @@ jobs:
             standby-receipt.json
             renewal-receipt.json
             database-users-receipt.json
+            public-admin-receipt.json
             open-admin-receipt.json
             release-health-receipt.json
             active-release-receipt.json
@@ -603,6 +604,20 @@ jobs:
             fixture-receipt.json
           retention-days: 7
           if-no-files-found: error
+
+      - name: Verify public administrator login from the GitHub runner
+        if: inputs.personal_candidate == 'public-admin'
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://43.203.93.12:8443
+          for i in {1..36}; do
+            if status=$(curl -s --max-time 3 -o /dev/null -w '%{http_code} %{redirect_url}' "$base/users") && [[ "$status" == "302 $base/login" ]]; then break; fi
+            sleep 4
+          done
+          test "$status" = "302 $base/login"
+          test "$(curl -fsS --max-time 6 -o /dev/null -w '%{http_code}' "$base/login")" = 200
+          test "$(curl -sS --max-time 6 -o /dev/null -w '%{http_code}' "$base/actuator/info")" = 404
 
   personal-furniture:
     if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["furniture-prepare","furniture-enable","furniture-pause"]'), inputs.personal_candidate) && !inputs.personal_stage_https && !inputs.deploy_furniture_ai && !inputs.rotate_llm_key && !inputs.force_verification

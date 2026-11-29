@@ -20,7 +20,7 @@ def operator_network(instance):
     return str(address)
 
 def document(mode, machine, operator=None):
-    assert mode in ('enroll','restore','fixture','furniture-check','runtime-enroll','runtime-check','standby-check','renewal-check','clone-sealed-db','release-config','prepare-db-users','prepare-release','warm-release','activate-release','seal-release','release-health','open-admin') and re.fullmatch(r'i-[0-9a-f]{17}',machine)
+    assert mode in ('enroll','restore','fixture','furniture-check','runtime-enroll','runtime-check','standby-check','renewal-check','clone-sealed-db','release-config','prepare-db-users','prepare-release','warm-release','activate-release','seal-release','release-health','open-admin','public-admin') and re.fullmatch(r'i-[0-9a-f]{17}',machine)
     source = (HERE / 'host' / (mode+'.sh')).read_text().replace('EXPECTED_MACHINE',machine)
     params = {}
     if mode == 'open-admin':
