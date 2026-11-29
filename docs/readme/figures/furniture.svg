@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 384" width="720" height="384" role="img" aria-labelledby="title desc">
+  <title id="title">AI 가구 생성의 중복과 실패 처리</title>
+  <desc id="desc">사용자 API는 생성권을 예약하고 원본을 S3에 저장한 뒤 DB에 대기 상태와 발행 이벤트를 함께 기록한다. SQS 메시지를 받은 AI Lambda는 제어 Lambda로 실행권을 확인하고 지급에 성공하면 차감한다. 실패나 만료 시 예약을 반환한다.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#56817b"/>
+    </marker>
+    <marker id="warn" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#9e452b"/>
+    </marker>
+  </defs>
+  <g font-family="system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">
+    <rect x="1" y="1" width="718" height="382" rx="12" fill="#fff" stroke="#cddbd8" stroke-width="1.5"/>
+    <text x="24" y="37" fill="#17665c" font-size="20" font-weight="700" text-anchor="start">접수</text>
+    <rect x="20" y="50" width="160" height="55" rx="8" fill="#fff" stroke="#cddbd8" stroke-width="1.5"/>
+    <text x="100.0" y="84.5" fill="#18353b" font-size="20" font-weight="650" text-anchor="middle">생성권 예약</text>
+    <path d="M180 77 H210" fill="none" stroke="#56817b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <rect x="216" y="50" width="168" height="55" rx="8" fill="#fff" stroke="#cddbd8" stroke-width="1.5"/>
+    <text x="300.0" y="84.5" fill="#18353b" font-size="20" font-weight="650" text-anchor="middle">원본 사진 → S3</text>
+    <path d="M384 77 H416" fill="none" stroke="#56817b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <rect x="422" y="50" width="278" height="55" rx="8" fill="#e9f4f1" stroke="#56817b" stroke-width="1.5"/>
+    <text x="561" y="73" fill="#18353b" font-size="19" font-weight="650" text-anchor="middle">대기 상태 + 발행 이벤트</text>
+    <text x="561" y="94" fill="#3d565a" font-size="15" font-weight="500" text-anchor="middle">같은 DB 트랜잭션</text>
+    <path d="M560 105 V126 H110 V161" fill="none" stroke="#56817b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <text x="207" y="149" fill="#3d565a" font-size="16" font-weight="500" text-anchor="start">전송 실패 시 이벤트 재발행</text>
+    <rect x="20" y="166" width="181" height="63" rx="8" fill="#fff" stroke="#cddbd8" stroke-width="1.5"/>
+    <text x="110.5" y="204.5" fill="#18353b" font-size="20" font-weight="650" text-anchor="middle">SQS 작업 큐</text>
+    <path d="M201 197 H240" fill="none" stroke="#56817b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <rect x="246" y="166" width="454" height="63" rx="8" fill="#fff" stroke="#cddbd8" stroke-width="1.5"/>
+    <text x="264" y="193" fill="#18353b" font-size="21" font-weight="700" text-anchor="start">AI Lambda</text>
+    <text x="264" y="215" fill="#3d565a" font-size="17" font-weight="500" text-anchor="start">제어 Lambda로 실행권과 단계 순번 확인</text>
+    <path d="M473 229 V249 H184 V273" fill="none" stroke="#56817b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+    <path d="M473 249 H531 V273" fill="none" stroke="#9e452b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#warn)"/>
+    <rect x="20" y="279" width="328" height="83" rx="8" fill="#e9f4f1" stroke="#cddbd8" stroke-width="1.5"/>
+    <text x="38" y="310" fill="#17665c" font-size="21" font-weight="700" text-anchor="start">성공</text>
+    <text x="38" y="339" fill="#18353b" font-size="18" font-weight="500" text-anchor="start">가구 1개 지급, 생성권 1장 차감</text>
+    <rect x="368" y="279" width="332" height="83" rx="8" fill="#fbede6" stroke="#e1c5b8" stroke-width="1.5"/>
+    <text x="386" y="310" fill="#9e452b" font-size="21" font-weight="700" text-anchor="start">실패 또는 만료</text>
+    <text x="386" y="339" fill="#18353b" font-size="18" font-weight="500" text-anchor="start">미사용 생성권 예약 반환</text>
+  </g>
+</svg>
