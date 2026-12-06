@@ -2,6 +2,9 @@ services:
   user-api:
     env_file:
       - ${RELEASE_FLAGS:?}
+    environment:
+      # The original snapshot predates export of this flag. New snapshots can disable it.
+      BILLING_COIN_FALLBACK_ENABLED: ${BILLING_COIN_FALLBACK_ENABLED:-true}
   mysql:
     volumes:
       - type: bind
