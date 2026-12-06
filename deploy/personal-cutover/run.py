@@ -87,6 +87,10 @@ def main():
         assert re.fullmatch(r'-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+\n-----END CERTIFICATE-----',out)
         certificate = 'transport-cert.pem' if mode=='enroll' else 'runtime-ca.crt'
         Path(certificate).write_text(out+'\n')
+    elif mode=='blue-green-preflight':
+        receipt=json.loads(out)
+        assert set(receipt['services'])=={'user-api','admin-api'} and receipt['migration94'] is True
+        Path('blue-green-preflight.json').write_text(json.dumps(receipt,indent=2))
     elif mode=='public-admin':
         receipt=json.loads(out)
         assert receipt=={'login':200,'anonymousUsers':302,'anonymousAdminApi':302,'diagnostics':404,'userHealth':200}
