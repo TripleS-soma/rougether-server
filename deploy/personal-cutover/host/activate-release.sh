@@ -24,7 +24,9 @@ export RUNTIME_CONFIG="$base/release-config/$SSM_ConfigDigest" RUNTIME_JARS=/hom
 export DB_RELEASE_DATA="$base/release-$slot/copy/data" DB_RELEASE_CONFIG="$RUNTIME_CONFIG/database" DB_ROOT_CNF="$base/$slot/client/client.cnf"
 export DB_COLLATION=utf8mb4_0900_ai_ci RELEASE_FLAGS="$state/user-settings.env" CUTOVER_MODE=sealed_api
 printf '%s' "$SSM_SourceSettings" | python3 -B runtime/source_settings.py "$RELEASE_FLAGS" >/dev/null
-compose=(docker compose -p rougether-release -f runtime/compose.apps.yaml -f runtime/compose.identity.yaml -f runtime/compose.database.yaml -f runtime/compose.routing.yaml -f runtime/compose.live.yaml)
+# Read the validated snapshot for Compose interpolation, including an explicit false.
+unset BILLING_COIN_FALLBACK_ENABLED
+compose=(docker compose --env-file "$RELEASE_FLAGS" -p rougether-release -f runtime/compose.apps.yaml -f runtime/compose.identity.yaml -f runtime/compose.database.yaml -f runtime/compose.routing.yaml -f runtime/compose.live.yaml)
 "${compose[@]}" --profile writer config --quiet
 sql() { "${compose[@]}" exec -T mysql mysql --defaults-extra-file=/run/release-root.cnf -N -B rougether; }
 verify_origins() {
