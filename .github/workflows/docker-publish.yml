@@ -581,6 +581,9 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/rougether-aws"
           "$RUNNER_TEMP/rougether-aws/bin/pip" -q install boto3==1.42.97
           "$RUNNER_TEMP/rougether-aws/bin/python" deploy/personal-cutover/run.py
+      - name: Check green slot and render private routes
+        if: inputs.personal_candidate == 'blue-green-preflight'
+        run: python3 deploy/personal-cutover/blue_green/plan.py blue-green-preflight.json "$GITHUB_SHA" blue-green-routes
       - uses: actions/upload-artifact@v4
         with:
           name: personal-candidate-proof
@@ -592,6 +595,7 @@ jobs:
             renewal-receipt.json
             database-users-receipt.json
             blue-green-preflight.json
+            blue-green-routes/
             public-admin-receipt.json
             open-admin-receipt.json
             release-health-receipt.json
