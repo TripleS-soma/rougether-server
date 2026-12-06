@@ -27,6 +27,14 @@ class ExportSettingsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 settings.validated({field:value})
 
+    def test_coin_payment_flag_survives_export(self):
+        key = "BILLING_COIN_FALLBACK_ENABLED"
+        for value in ("true", "false"):
+            with self.subTest(value=value):
+                source = "ROUGETHER_SOURCE_FEATURES=" + json.dumps({key: value})
+                result = settings.export(source, "a" * 40, "123")
+                self.assertEqual({key: value}, result["userApiSettings"])
+
     def test_no_silent_loss_or_duplicate_records(self):
         for text in ["", "ROUGETHER_SOURCE_FEATURES={}\nROUGETHER_SOURCE_FEATURES={}",
                      'ROUGETHER_SOURCE_FEATURES={"OTHER":"unreviewed"}']:
