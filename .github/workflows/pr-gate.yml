@@ -23,6 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s .github/review-bot/tests -v
+      - name: Verify personal production deployment controls
+        run: python3 -m unittest discover -s deploy/personal-cd
       - name: Verify artifact resolver API read permissions
         env:
           GH_TOKEN: ${{ github.token }}
