@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import re
+import shlex
 from pathlib import Path
 import zipfile
 
@@ -75,6 +76,20 @@ install -d -m 0700 "$folder"
 printf '%s' '{payload}' | base64 -d > "$folder/code.zip"
 python3 -B -m zipfile -e "$folder/code.zip" "$folder"
 exec python3 -B "$folder/promote.py" {step}"""
+    if step in ('state','audit'):
+        # Read-only diagnostics load reviewed sources from stdin, including before first deployment.
+        prefix=code.split('exec 9>/run/rougether-deploy.lock',1)[0]
+        loader="""import io, json, os, sys, types, zipfile
+archive=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()))
+for name in ('handoff','source_settings','slot','promote'):
+    module=types.ModuleType(name)
+    module.__file__=name+'.py'
+    sys.modules[name]=module
+    exec(compile(archive.read(name+'.py'),module.__file__,'exec'),module.__dict__)
+module.COIN_SQL=archive.read('verify_coin.sql').decode()
+print(json.dumps(getattr(module,sys.argv[1])()))"""
+        code=(prefix+'exec 9</run/rougether-deploy.lock\nflock -s -w 45 9\n'
+              +f"printf '%s' '{payload}' | base64 -d | python3 -B -c {shlex.quote(loader)} {step}")
     data={'schemaVersion':'2.2','description':'Rougether single-target blue-green '+step,
           'parameters':{k:{'type':'String','interpolationType':'ENV_VAR','allowedPattern':pat} for k,pat in params.items()},
           'mainSteps':[{'action':'aws:runShellScript','name':'release','inputs':{'timeoutSeconds':'820','runCommand':[code]}}]}

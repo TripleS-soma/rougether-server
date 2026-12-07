@@ -25,7 +25,12 @@ class ProtocolTest(unittest.TestCase):
             shell=json.loads(raw)['mainSteps'][0]['inputs']['runCommand'][0]
             script=shell.splitlines()
             self.assertIn(f'test "$(meta instance-id)" = {target[1]}',script)
-            self.assertLess(script.index('flock -w 45 9'),script.index('install -d -m 0700 /run/rougether-green'))
+            if step in ('state','audit'):
+                self.assertIn('flock -s -w 45 9',script)
+                self.assertNotIn('install -d',shell)
+                self.assertNotIn('exec 9>',shell)
+            else:
+                self.assertLess(script.index('flock -w 45 9'),script.index('install -d -m 0700 /run/rougether-green'))
             self.assertNotIn((SOURCE if target==TEMP else TEMP)[1],shell)
             self.assertEqual(subprocess.run(['bash','-n'],input=shell.encode()).returncode,0)
             payload=shell.split("printf '%s' '")[1].split("'")[0]

@@ -20,6 +20,7 @@ from slot import (
 DB='rt-transient-db'
 TROUTE='rt-transient-edge'
 FROUTE='rt-permanent-edge'
+COIN_SQL = None
 ENDPOINTS={'user-api':'https://43.203.93.12/api/v1/health','admin-api':'https://43.203.93.12:8443/login'}
 DEFAULTS='global\n  maxconn 2048\ndefaults\n  mode http\n  timeout connect 3s\n  timeout client 60s\n  timeout server 60s\n  timeout tunnel 1h\n'
 
@@ -219,7 +220,8 @@ def audit():
     services=verify_final()
     timestamp=(root/'opened-at').read_text()
     require(re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}',timestamp),'cutover timestamp')
-    sql=("SET @opened_at='"+timestamp+"';\n"+Path(__file__).with_name('verify_coin.sql').read_text()).encode()
+    proof=COIN_SQL or Path(__file__).with_name('verify_coin.sql').read_text()
+    sql=("SET @opened_at='"+timestamp+"';\n"+proof).encode()
     coin=json.loads(docker('exec','-i','rougether-release-mysql-1','mysql','--defaults-extra-file=/run/release-root.cnf','-N','-B','rougether',data=sql))
     errors={}
     for name in (*OLD.values(),'rt-final-user-api','rt-final-admin-api','rougether-release-batch-1'):
