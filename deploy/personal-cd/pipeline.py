@@ -13,7 +13,7 @@ import zipfile
 
 from artifact import locator
 from commands import canonical, document, SOURCE, TEMP_STEPS
-from infrastructure import ACCOUNT, REGION, TEMP_NAME
+from infrastructure import ACCOUNT, REGION
 
 
 def stage_images(folder):
@@ -173,6 +173,27 @@ if __name__ == "__main__":
 
     if sys.argv[1] == "package":
         stage_images(Path("personal-artifact"))
+    elif sys.argv[1] == "coin":
+        import boto3
+        import datetime
+
+        since = datetime.datetime.fromisoformat(os.environ["COIN_SINCE"])
+        age = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - since
+        if not datetime.timedelta(0) <= age <= datetime.timedelta(days=7):
+            raise ValueError("recent UTC start required")
+        session = boto3.Session(region_name=REGION)
+        if session.client("sts").get_caller_identity()["Account"] != ACCOUNT:
+            raise RuntimeError("unexpected AWS account")
+        print(
+            json.dumps(
+                invoke(
+                    session.client("ssm"),
+                    None,
+                    {"Since": since.strftime("%Y-%m-%d %H:%M:%S")},
+                    "coin",
+                )
+            )
+        )
     elif sys.argv[1] == "deploy":
         deploy()
     else:

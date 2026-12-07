@@ -13,11 +13,8 @@ import shlex
 import shutil
 import ssl
 import subprocess
-import time
 import urllib.request
-import zipfile
 
-import handoff
 from source_settings import validated
 
 ORIGIN = "172.26.10.189"

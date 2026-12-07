@@ -9,6 +9,10 @@ on:
       - "docs/**"
   workflow_dispatch:
     inputs:
+      coin_audit_since:
+        description: '운영 코인 차감 읽기 전용 집계. 최근 7일 이내 UTC 시작 시각을 입력하면 API 배포는 생략합니다.'
+        type: string
+        required: false
       source_furniture_intake:
         description: '기존 가구 접수 또는 기존 쓰기 호스트의 점검 상태 선택'
         type: choice
@@ -63,6 +67,27 @@ env:
   DEPLOY_MODE: ${{ vars.ROUGETHER_DEPLOY_MODE || 'blue-green' }}
 
 jobs:
+  coin-observation:
+    name: 운영 가구 코인 원장 읽기 전용 조회
+    if: github.ref == 'refs/heads/main' && inputs.coin_audit_since && (!inputs.source_furniture_intake || inputs.source_furniture_intake == 'preserve') && vars.ROUGETHER_PRODUCTION_TARGET != 'sandbox'
+    runs-on: ubuntu-latest
+    environment: personal-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-region: ap-northeast-2
+          allowed-account-ids: '940482450790'
+          role-to-assume: arn:aws:iam::940482450790:role/rougether-production-github-cd
+      - run: python3 -m pip install --disable-pip-version-check boto3==1.42.97
+      - name: Check aggregate ledger
+        env:
+          COIN_SINCE: ${{ inputs.coin_audit_since }}
+        run: python3 deploy/personal-cd/pipeline.py coin
+
   intake:
     name: Validate source intake operation
     if: vars.ROUGETHER_PRODUCTION_TARGET == 'sandbox' && inputs.source_furniture_intake && inputs.source_furniture_intake != 'preserve'
@@ -114,7 +139,7 @@ jobs:
           python3 .github/scripts/source_cloud_cutover.py "$SOURCE_OPERATION"
 
   resolve:
-    if: (!inputs.source_furniture_intake || inputs.source_furniture_intake == 'preserve')
+    if: ${{ !inputs.coin_audit_since && (!inputs.source_furniture_intake || inputs.source_furniture_intake == 'preserve') }}
     name: Resolve verified PR artifacts
     runs-on: ubuntu-latest
     permissions:
@@ -154,7 +179,7 @@ jobs:
 
   test:
     name: Gradle test
-    if: always() && (!inputs.source_furniture_intake || inputs.source_furniture_intake == 'preserve')
+    if: always() && !inputs.coin_audit_since && (!inputs.source_furniture_intake || inputs.source_furniture_intake == 'preserve')
     needs: [resolve, fresh]
     runs-on: ubuntu-latest
     steps:
@@ -256,7 +281,7 @@ jobs:
 
   personal-production:
     name: 개인 AWS 운영 API 블루그린
-    if: github.ref == 'refs/heads/main' && vars.ROUGETHER_PRODUCTION_TARGET != 'sandbox'
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/main' && vars.ROUGETHER_PRODUCTION_TARGET != 'sandbox' }}
     needs: build
     runs-on: ubuntu-latest
     environment: personal-production

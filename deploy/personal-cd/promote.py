@@ -566,18 +566,14 @@ def promote():
         raise
 
 
-def audit():
-    root = JARS.parent
-    require((root / "committed").exists(), "release has not committed")
-    services = verify_final()
-    timestamp = (root / "opened-at").read_text()
+def coin_counts(timestamp):
     require(
         re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}", timestamp),
         "cutover timestamp",
     )
     proof = COIN_SQL or Path(__file__).with_name("verify_coin.sql").read_text()
     sql = ("SET @opened_at='" + timestamp + "';\n" + proof).encode()
-    coin = json.loads(
+    return json.loads(
         docker(
             "exec",
             "-i",
@@ -590,6 +586,14 @@ def audit():
             data=sql,
         )
     )
+
+
+def audit():
+    root = JARS.parent
+    require((root / "committed").exists(), "release has not committed")
+    services = verify_final()
+    timestamp = (root / "opened-at").read_text()
+    coin = coin_counts(timestamp)
     errors = {}
     prior = release_slot((root / "previous").read_text().strip())
     for name in (

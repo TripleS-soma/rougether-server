@@ -3,7 +3,6 @@
 import base64
 import hashlib
 import http.client
-import json
 import os
 from pathlib import Path
 import shutil
@@ -11,7 +10,7 @@ import tempfile
 import urllib.parse
 import zipfile
 
-from slot import BASE, CSS, HASHES, JARS, RAM, RELEASE, digest, require, run
+from slot import CSS, HASHES, JARS, RAM, digest, require, run
 
 
 def locator(token, repository, artifact_id):

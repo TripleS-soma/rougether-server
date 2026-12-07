@@ -13,6 +13,7 @@ SOURCE = ("mi-017285f379d04931f", "i-065cce0af77626dcf", "172.26.10.189")
 TEMP_STEPS = {"setup", "warm", "scrub"}
 STEPS = (
     "state",
+    "coin",
     "key",
     "receive",
     "setup",
@@ -118,7 +119,7 @@ install -d -m 0700 "$folder"
 printf '%s' '{payload}' | base64 -d > "$folder/code.zip"
 python3 -B -m zipfile -e "$folder/code.zip" "$folder"
 exec python3 -B "$folder/promote.py" {step}"""
-    if step in ("state", "audit"):
+    if step in ("state", "audit", "coin"):
         # Read-only diagnostics load reviewed sources from stdin, including before first deployment.
         prefix = code.split("exec 9>/run/rougether-deploy.lock", 1)[0]
         loader = """import io, json, os, sys, types, zipfile
@@ -130,6 +131,16 @@ for name in ('handoff','source_settings','slot','promote'):
     exec(compile(archive.read(name+'.py'),module.__file__,'exec'),module.__dict__)
 module.COIN_SQL=archive.read('verify_coin.sql').decode()
 print(json.dumps(getattr(module,sys.argv[1])()))"""
+        if step == "coin":
+            # This diagnostic uses only an aggregate SELECT and the original host identity.
+            params = {
+                "Since": r"^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}$"
+            }
+            prefix = prefix.split('test "$SSM_TempIp"', 1)[0]
+            loader = loader.replace(
+                "getattr(module,sys.argv[1])()",
+                "module.coin_counts(os.environ['SSM_Since'])",
+            )
         code = (
             prefix
             + "exec 9</run/rougether-deploy.lock\nflock -s -w 45 9\n"

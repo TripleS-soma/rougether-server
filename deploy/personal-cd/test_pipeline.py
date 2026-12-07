@@ -1,23 +1,19 @@
 import json
-import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from artifact import checked_url
 from commands import STEPS, TEMP_STEPS, canonical, document
 from infrastructure import (
     BUCKET,
-    DEPLOY_ROLE,
     STACK,
-    STACK_ROLE,
     stack_template,
     pipeline_policy,
     trust_github,
 )
-import pipeline
 import promote
 
 
@@ -37,7 +33,7 @@ class DeploymentTests(unittest.TestCase):
                 '"$SSM_TempMachine"' if step in TEMP_STEPS else "i-065cce0af77626dcf"
             )
             self.assertIn('test "$(meta instance-id)" = ' + identity, script)
-            if step in ("state", "audit"):
+            if step in ("state", "audit", "coin"):
                 self.assertIn("flock -s", script)
                 self.assertNotIn("install -d", script)
             else:
