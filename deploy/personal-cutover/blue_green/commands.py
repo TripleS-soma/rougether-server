@@ -56,7 +56,7 @@ def document(step):
     payload=base64.b64encode(raw).decode()
     params={'Release':r'^[0-9a-f]{40}$'}
     if step in ('prepare','warm'):
-        params['Peer']=r'^[a-zA-Z0-9+/=]{100,3300}$'
+        params['Peer']=r'^[a-zA-Z0-9+/=]+$'
     if step=='warm':
         params['Digest']=r'^[0-9a-f]{64}$'
     code=f"""#!/bin/bash
