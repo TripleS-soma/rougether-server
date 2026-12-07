@@ -46,6 +46,23 @@ class ProtocolTest(unittest.TestCase):
         self.assertIn('172.29.242.2:8080 check',final)
         self.assertIn('172.29.242.3:8081 check',final)
 
+    def test_admin_probe_supplies_origin_only_to_its_original_connection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            folder=root/'config/admin-api'
+            folder.mkdir(parents=True)
+            (folder/'ADMIN_ORIGIN_SECRET').write_text('fixture-origin')
+            with patch.multiple(promote,BASE=root,RAM=root),patch.object(promote.http.client,'HTTPConnection') as connect:
+                response=connect.return_value.getresponse.return_value
+                response.status=302
+                response.read.return_value=b''
+                self.assertFalse(promote.local_status('127.0.0.1',8081,'/admin/health'))
+                connect.return_value.request.assert_called_once_with('GET','/admin/health',headers={'X-Rougether-Admin-Origin':'fixture-origin'})
+                self.assertEqual(connect.call_count,1)
+                self.assertNotIn('option httpchk',promote.route(False).split('listen admin-api')[1])
+                promote.local_status('127.0.0.1',8080,'/api/v1/health')
+                connect.return_value.request.assert_called_with('GET','/api/v1/health',headers={})
+
     def test_origin_rollback_follows_recovery_readiness(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)

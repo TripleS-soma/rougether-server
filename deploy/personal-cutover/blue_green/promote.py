@@ -1,5 +1,6 @@
 """트래픽 전환과 복귀. 재시작 가능한 기존 슬롯은 복귀를 확인할 때까지 보존한다."""
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -31,12 +32,31 @@ def route(temp):
     for i,(app,(port,health)) in enumerate(APPS.items()):
         target=(f'{GREEN}:{18443+i} ssl verify required ca-file /etc/peer.pem crt /etc/slot.pem'
                 if temp else f'172.29.242.{2+i}:{port}')
-        cfg+=f'listen {app}\n  bind :{port}\n  option httpchk GET {health}\n  http-check expect status 200\n  http-response set-header X-Rougether-Slot {label}\n  server active {target} check inter 2s\n'
+        # The admin listener rejects all unauthenticated bridge requests. Its full
+        # authenticated health is checked separately before routing either gateway.
+        check=('  option tcp-check\n' if app=='admin-api' else
+               f'  option httpchk GET {health}\n  http-check expect status 200\n')
+        cfg+=f'listen {app}\n  bind :{port}\n{check}  http-response set-header X-Rougether-Slot {label}\n  server active {target} check inter 2s\n'
     return cfg
 
 
+def internal_response(host,port,path):
+    # Never forward this header through a redirect, environment proxy, or command argument.
+    headers={}
+    if port==8081:
+        folder=(config() if (BASE/'serving/selection').is_file() else RAM/'config')
+        headers['X-Rougether-Admin-Origin']=(folder/'admin-api/ADMIN_ORIGIN_SECRET').read_text().strip()
+    connection=http.client.HTTPConnection(host,port,timeout=4)
+    try:
+        connection.request('GET',path,headers=headers)
+        response=connection.getresponse()
+        return response.status,response.read(200000)
+    finally:
+        connection.close()
+
+
 def local_status(host,port,path):
-    return run('curl','--noproxy','*','-s','--max-time','4','-o','/dev/null','-w','%{http_code}',f'http://{host}:{port}{path}')==b'200'
+    return internal_response(host,port,path)[0]==200
 
 
 def wait_for(test,seconds,msg):
@@ -67,6 +87,18 @@ def stop_owned(name):
         docker('rm','-f',name)
 
 
+def retire_failed_warmup(name):
+    # Exact previous failed run, before public traffic. Only its two temp JVMs and
+    # private DB relay can be replaced. Recheck ownership even on a retry.
+    require(name in (DB,'rt-temp-user-api','rt-temp-admin-api'),'unexpected warmup component')
+    if docker('ps','-aq','--filter','name=^/'+name+'$').strip():
+        owner=inspect(name)['Config']['Labels'].get('rougether.rollout')
+        if owner=='c8009ae1528a3ad1274d8e7e928747b7d1fc15f7':
+            docker('rm','-f',name)
+        else:
+            stop_owned(name)
+
+
 def setup():
     result=local_cert(GREEN)
     require(run('findmnt','-no','FSTYPE','-T',RAM).strip()==b'tmpfs' and not Path('/proc/swaps').read_text().splitlines()[1:],'temporary host storage')
@@ -93,7 +125,7 @@ def prepare():
     (RAM/'settings.cms').write_bytes(cipher)
     (RAM/'flags.json').write_text(json.dumps(flags()))
     cfg=DEFAULTS.replace('mode http','mode tcp')+f'listen db\n  bind {ORIGIN}:13306\n  tcp-request connection reject if !{{ src {GREEN} }}\n  server database 172.29.243.2:3306\n'
-    stop_owned(DB)
+    retire_failed_warmup(DB)
     haproxy(DB,RAM,cfg,'host')
     run('systemd-run','--quiet','--collect','--unit=rt-green-artifacts','--property=RuntimeMaxSec=900',
         '--property=LimitCORE=0','--property=StandardOutput=null','--property=StandardError=null',
@@ -117,7 +149,7 @@ def warm():
         # prepare() has verified the original public route and absence of its temp proxy.
         stop_owned('rt-temp-tls')
     for app in APPS:
-        stop_owned('rt-temp-'+app)
+        retire_failed_warmup('rt-temp-'+app)
     dst=RAM/'config'
     if dst.exists():
         shutil.rmtree(dst)
@@ -128,8 +160,20 @@ def warm():
     for i,(app,(port,path)) in enumerate(APPS.items()):
         run_app(app,True,RAM,dst,env)
         cfg+=f'listen {app}\n  bind {GREEN}:{18443+i} ssl crt /etc/slot.pem verify required ca-file /etc/peer.pem\n  tcp-request connection reject if !{{ src {ORIGIN} }}\n  server app 127.0.0.1:{port} check\n'
-    wait_for(lambda:all(local_status('127.0.0.1',p,h) for p,h in APPS.values()),220,'temporary JVM readiness')
-    require(hashlib.sha256(run('curl','-fsS','http://127.0.0.1:8081/css/admin.css')).hexdigest()==CSS,'temporary admin layout')
+    try:
+        wait_for(lambda:all(local_status('127.0.0.1',p,h) for p,h in APPS.values()),220,'temporary JVM readiness')
+    except RuntimeError:
+        info=[]
+        for app,(port,path) in APPS.items():
+            try:
+                code=internal_response('127.0.0.1',port,path)[0]
+            except (OSError,http.client.HTTPException):
+                code=0
+            st=inspect('rt-temp-'+app)['State']
+            info.append(f"{app} http {code} exit {st['ExitCode']} oom {st['OOMKilled']}")
+        raise RuntimeError('temporary readiness '+', '.join(info))
+    code,body=internal_response('127.0.0.1',8081,'/css/admin.css')
+    require(code==200 and hashlib.sha256(body).hexdigest()==CSS,'temporary admin layout')
     stop_owned('rt-temp-tls')
     haproxy('rt-temp-tls',RAM,cfg,'host',tls=True)
     return {'temporaryAppsReady':True}
