@@ -54,7 +54,13 @@ image='eclipse-temurin@sha256:f9e65324a37f28209ce7dd0e5149a7aa954520ed936fb87813
 def read(*args):return subprocess.check_output(args,text=True,stderr=subprocess.DEVNULL).strip()
 checked={}
 for name,(port,path,digest) in services.items():
-    container,=read('docker','ps','--no-trunc','-q','--filter','label=com.docker.compose.project=rougether-release','--filter','label=com.docker.compose.service='+name).splitlines()
+    live=state/'blue-green-live'
+    if live.exists() and name in ('user-api','admin-api'):
+        release=live.read_text().strip()
+        if not re.fullmatch('[a-f0-9]{40}',release):raise RuntimeError('Invalid active release')
+        container,=read('docker','ps','--no-trunc','-q','--filter','label=rougether.rollout='+release,'--filter','name=^/rt-final-'+name+'$').splitlines()
+    else:
+        container,=read('docker','ps','--no-trunc','-q','--filter','label=com.docker.compose.project=rougether-release','--filter','label=com.docker.compose.service='+name).splitlines()
     if not re.fullmatch('[a-f0-9]{64}',container):raise RuntimeError('Unexpected application identity')
     # Never print or persist the container environment or a raw log line.
     facts=json.loads(read('docker','inspect',container))[0]

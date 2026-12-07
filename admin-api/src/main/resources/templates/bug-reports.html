@@ -42,7 +42,7 @@
         </div>
     </header>
 
-    <main class="app-main app-main--wide">
+    <main class="app-main app-main--wide bug-reports-main">
         <div class="upload-card">
             <div class="upload-head">
                 <h2>버그 제보</h2>
@@ -62,20 +62,26 @@
 
             <div class="alert alert-error" id="error" hidden></div>
 
-            <table class="slot-table">
-                <thead>
-                <tr>
-                    <th>제보자</th>
-                    <th>제목 / 내용</th>
-                    <th>환경</th>
-                    <th>스크린샷</th>
-                    <th>상태</th>
-                    <th>답장</th>
-                    <th>제출일</th>
-                </tr>
-                </thead>
-                <tbody id="rows"></tbody>
-            </table>
+            <div class="slot-table-wrap">
+                <table class="slot-table bug-report-table">
+                    <colgroup>
+                        <col style="width: 10%"><col style="width: 38%"><col style="width: 13%">
+                        <col style="width: 9%"><col style="width: 10%"><col style="width: 10%"><col style="width: 10%">
+                    </colgroup>
+                    <thead>
+                    <tr>
+                        <th>제보자</th>
+                        <th>제목 / 내용</th>
+                        <th>환경</th>
+                        <th>스크린샷</th>
+                        <th>상태</th>
+                        <th>답장</th>
+                        <th>제출일</th>
+                    </tr>
+                    </thead>
+                    <tbody id="rows"></tbody>
+                </table>
+            </div>
         </div>
     </main>
 
@@ -118,6 +124,16 @@
             return [buildRow(item, detailTr), detailTr];
         }
 
+        function foldedText(label, text) {
+            const details = document.createElement('details');
+            const summary = document.createElement('summary');
+            summary.textContent = label;
+            const pre = document.createElement('pre');
+            pre.textContent = text;
+            details.append(summary, pre);
+            return details;
+        }
+
         function buildRow(item, detailTr) {
             const tr = document.createElement('tr');
 
@@ -129,12 +145,20 @@
             titleEl.className = 'slot-name';
             titleEl.textContent = item.title;
             const contentEl = document.createElement('div');
-            contentEl.className = 'slot-key';
-            contentEl.textContent = item.content;
+            contentEl.className = 'report-content';
+            const text = (item.content ?? '').replace(/\r\n/g, '\n');
+            const marker = '\n--- diagnostics (auto) ---\n';
+            const split = text.lastIndexOf(marker);
+            const hasLog = split >= 0 && text.slice(split + marker.length).trim().length > 0;
+            contentEl.textContent = hasLog ? text.slice(0, split).trimEnd() : text;
             bodyCell.append(titleEl, contentEl);
+            if (hasLog) {
+                bodyCell.appendChild(foldedText('자동 진단 로그', text.slice(split + marker.length)));
+            }
 
             const envCell = document.createElement('td');
-            envCell.textContent = [item.appVersion, item.deviceInfo].filter(Boolean).join(' / ') || '-';
+            envCell.textContent = item.appVersion || (item.deviceInfo ? '' : '-');
+            if (item.deviceInfo) envCell.appendChild(foldedText('기기 정보', item.deviceInfo));
 
             const shotCell = document.createElement('td');
             (item.screenshotKeys ?? []).forEach((key) => {

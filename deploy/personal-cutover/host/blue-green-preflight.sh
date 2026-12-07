@@ -7,6 +7,7 @@ test "$(curl --noproxy '*' -fsS --max-time 3 -H "X-aws-ec2-metadata-token: $toke
 python3 - <<'PREFLIGHT'
 import hashlib
 import json
+import re
 from pathlib import Path
 import subprocess
 
@@ -22,7 +23,12 @@ if selected != (state / 'selection').read_text() or any((state / name).exists() 
 
 project = 'rougether-release'
 network = project + '_clients'
+current=(state/'blue-green-live').read_text().strip() if (state/'blue-green-live').exists() else None
+if current is not None and not re.fullmatch('[a-f0-9]{40}',current):
+    raise RuntimeError('Invalid active release')
 def app(service):
+    if current and service in ('user-api','admin-api'):
+        return 'rt-final-'+service
     return project + '-' + service + '-1'
 
 services = {}
@@ -30,7 +36,9 @@ for service, (port, url) in {'user-api': (8080, '/api/v1/health'), 'admin-api': 
     container = app(service)
     info, = json.loads(read('docker', 'inspect', container))
     labels = info['Config']['Labels']
-    if not info['State']['Running'] or labels.get('com.docker.compose.project') != project or labels.get('com.docker.compose.service') != service:
+    expected=(labels.get('rougether.rollout')==current if current else
+              labels.get('com.docker.compose.project')==project and labels.get('com.docker.compose.service')==service)
+    if not info['State']['Running'] or not expected:
         raise RuntimeError('Unexpected blue slot')
     mount, = [m for m in info['Mounts'] if m['Destination'] == '/app/app.jar']
     if mount['RW']:
