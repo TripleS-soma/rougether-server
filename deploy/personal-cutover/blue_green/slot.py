@@ -88,7 +88,9 @@ def local_cert(ip):
 
 
 def peer():
-    value=base64.b64decode(os.environ['SSM_Peer'],validate=True)
+    encoded=os.environ['SSM_Peer']
+    require(100<=len(encoded)<=3300,'peer certificate size')
+    value=base64.b64decode(encoded,validate=True)
     require(len(value)<2400 and value.count(b'-----BEGIN CERTIFICATE-----')==1 and b'PRIVATE' not in value,'peer certificate')
     (RAM/'peer.pem').write_bytes(value)
     return RAM/'peer.pem'
