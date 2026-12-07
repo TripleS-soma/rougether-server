@@ -9,7 +9,7 @@ on:
       personal_candidate:
         description: '개인 AWS에서 격리 운영 DB를 준비하는 단계'
         type: choice
-        options: ['off', enroll, restore, fixture, furniture-check, runtime-enroll, runtime-check, standby-check, renewal-check, clone-sealed-db, release-config, prepare-db-users, prepare-release, warm-release, activate-release, seal-release, release-health, open-admin, public-admin, blue-green-preflight, blue-green-temporary-host, furniture-prepare, furniture-enable, furniture-pause]
+        options: ['off', enroll, restore, fixture, furniture-check, runtime-enroll, runtime-check, standby-check, renewal-check, clone-sealed-db, release-config, prepare-db-users, prepare-release, warm-release, activate-release, seal-release, release-health, open-admin, public-admin, blue-green-preflight, blue-green-temporary-host, blue-green-promote, furniture-prepare, furniture-enable, furniture-pause]
         default: 'off'
       candidate_snapshot:
         description: '격리 복원 시점 YYYYMMDD-HHMM'
@@ -682,4 +682,32 @@ jobs:
           name: temporary-green-host
           path: temporary-green-host.json
           retention-days: 2
+          if-no-files-found: error
+
+  personal-green-rollout:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/personal-cutover-ready-1129' && inputs.personal_candidate == 'blue-green-promote' && !inputs.personal_stage_https && !inputs.deploy_furniture_ai && !inputs.rotate_llm_key && !inputs.force_verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: personal-aws-candidate
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::940482450790:role/rougether-personal-candidate-deploy
+          aws-region: ap-northeast-2
+          allowed-account-ids: '940482450790'
+      - name: 대기 슬롯 검증, 운영 전환, 원래 서버 복귀 확인
+        run: |
+          python3 -m venv "$RUNNER_TEMP/bg"
+          "$RUNNER_TEMP/bg/bin/pip" -q install boto3==1.42.97
+          "$RUNNER_TEMP/bg/bin/python" deploy/personal-cutover/blue_green/rollout.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: personal-rollout
+          path: personal-rollout.json
           if-no-files-found: error
