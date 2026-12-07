@@ -1,9 +1,12 @@
-name: Docker ECR Deploy
+name: Production blue-green deploy
 
 on:
   push:
     branches:
       - main
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
   workflow_dispatch:
     inputs:
       source_furniture_intake:
@@ -62,7 +65,7 @@ env:
 jobs:
   intake:
     name: Validate source intake operation
-    if: inputs.source_furniture_intake && inputs.source_furniture_intake != 'preserve'
+    if: vars.ROUGETHER_PRODUCTION_TARGET == 'sandbox' && inputs.source_furniture_intake && inputs.source_furniture_intake != 'preserve'
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -126,6 +129,15 @@ jobs:
       receipt-id: ${{ steps.resolve.outputs.receipt_id }}
     steps:
       - uses: actions/checkout@v5
+      - name: Validate personal deployment controls
+        if: vars.ROUGETHER_PRODUCTION_TARGET != 'sandbox'
+        env:
+          LEGACY_OPTIONS: ${{ inputs.deploy_furniture_ai || inputs.rotate_llm_key }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "$DEPLOY_MODE" = blue-green
+          test "$LEGACY_OPTIONS" != true
+          python3 -m unittest discover -s deploy/personal-cd -p 'test_*.py'
       - name: Resolve exact source-tree match or require full verification
         id: resolve
         env:
@@ -164,6 +176,10 @@ jobs:
   build:
     name: Publish verified backend images
     if: always() && needs.test.result == 'success'
+    outputs:
+      artifact-id: ${{ steps.archive.outputs.artifact-id }}
+      archive-sha: ${{ steps.archive.outputs.artifact-digest }}
+      manifest: ${{ steps.package.outputs.manifest }}
     needs: [resolve, fresh, test]
     runs-on: ubuntu-latest
     permissions:
@@ -198,14 +214,17 @@ jobs:
           python3 .github/scripts/backend_artifacts.py load \
             --artifact-id "$IMAGE_ARTIFACT" --run-id "$SOURCE_RUN" --attempt "$SOURCE_ATTEMPT"
       - name: Configure AWS credentials
+        if: vars.ROUGETHER_PRODUCTION_TARGET == 'sandbox'
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ env.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
       - name: Login to ECR
+        if: vars.ROUGETHER_PRODUCTION_TARGET == 'sandbox'
         id: ecr
         uses: aws-actions/amazon-ecr-login@v2
       - name: Push tested images without rebuilding
+        if: vars.ROUGETHER_PRODUCTION_TARGET == 'sandbox'
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
@@ -220,9 +239,57 @@ jobs:
           for pid in "${pids[@]}"; do wait "$pid" || result=1; done
           exit "$result"
 
+      - name: Extract verified API applications
+        if: vars.ROUGETHER_PRODUCTION_TARGET != 'sandbox'
+        id: package
+        run: python3 deploy/personal-cd/pipeline.py package
+      - name: Archive verified applications
+        if: vars.ROUGETHER_PRODUCTION_TARGET != 'sandbox'
+        id: archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: personal-api-${{ github.run_attempt }}
+          path: personal-artifact/*.jar
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  personal-production:
+    name: 개인 AWS 운영 API 블루그린
+    if: github.ref == 'refs/heads/main' && vars.ROUGETHER_PRODUCTION_TARGET != 'sandbox'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: personal-production
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-region: ap-northeast-2
+          allowed-account-ids: '940482450790'
+          role-to-assume: arn:aws:iam::940482450790:role/rougether-production-github-cd
+      - run: python3 -m pip install --disable-pip-version-check boto3==1.42.97
+      - name: Deploy approved revision and release temporary server
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEMPLATE_URL: ${{ vars.ROUGETHER_GREEN_TEMPLATE_URL }}
+          API_MANIFEST: ${{ needs.build.outputs.manifest }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
+          ARCHIVE_SHA: ${{ needs.build.outputs.archive-sha }}
+        run: python3 deploy/personal-cd/pipeline.py deploy
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('production-proof.json') != ''
+        with:
+          name: production-proof-${{ github.run_attempt }}
+          path: production-proof.json
+
   deploy:
     name: Deploy to EC2
-    if: ${{ !cancelled() && !contains(fromJSON('["inspect-cloud","stop-workers","seal-assets","restore-cloud"]'), inputs.source_furniture_intake) && (inputs.source_furniture_intake != 'seal-schema' || needs.source-cloud.result == 'success') && (needs.intake.result == 'success' || (needs.test.result == 'success' && needs.build.result == 'success')) }}
+    if: ${{ vars.ROUGETHER_PRODUCTION_TARGET == 'sandbox' && !cancelled() && !contains(fromJSON('["inspect-cloud","stop-workers","seal-assets","restore-cloud"]'), inputs.source_furniture_intake) && (inputs.source_furniture_intake != 'seal-schema' || needs.source-cloud.result == 'success') && (needs.intake.result == 'success' || (needs.test.result == 'success' && needs.build.result == 'success')) }}
     runs-on: ubuntu-latest
     needs: [intake, test, build, source-cloud]
 
