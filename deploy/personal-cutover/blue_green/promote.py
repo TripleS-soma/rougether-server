@@ -191,6 +191,10 @@ def promote():
         wait_for(lambda:all(local_status('172.29.242.11',p,h) for p,h in APPS.values()),30,'permanent route readiness')
         stop_owned(TROUTE)
         result=verify_final()
+        live=BASE/'serving/blue-green-live'
+        pending=live.with_suffix('.pending')
+        pending.write_text(RELEASE+'\n')
+        os.replace(pending,live)
         (root/'committed').touch()
     except Exception:
         # Once the temporary route is withdrawn restore it before replacing either JVM.
@@ -227,6 +231,10 @@ def audit():
 
 def recover():
     root=BASE/'blue-green'/RELEASE
+    live=BASE/'serving/blue-green-live'
+    if live.exists() and live.read_text().strip()==RELEASE:
+        verify_final()
+        (root/'committed').touch()
     if (root/'committed').exists() or not (root/'promoting').exists():
         return {'recoveryNeeded':False}
     config()
