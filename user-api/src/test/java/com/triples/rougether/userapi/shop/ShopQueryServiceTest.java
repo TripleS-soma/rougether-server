@@ -89,10 +89,12 @@ class ShopQueryServiceTest {
     @ParameterizedTest
     @NullSource
     @ValueSource(longs = 999L)
-    void 전체와_테마별_상점에서_크리스마스_가구_벽지_바닥을_숨긴다(Long themeId) {
+    void 전체와_테마별_상점에서_가격이_있는_크리스마스_가구_벽지_바닥을_보여준다(Long themeId) {
         Item regular = catalogItem(100L, "bakery_morning", "furniture", "positioned");
         Item similarCode = catalogItem(101L, "snowy_christmas_202611_extra", "furniture", "positioned");
-        List<Item> items = List.of(regular, similarCode,
+        Item unpriced = new Item(new Theme("snowy_christmas_202611", "크리스마스", null, true),
+                "furniture", "positioned", null, null, "비매품", null, null, "items/unpriced.png", true, true);
+        List<Item> items = List.of(regular, similarCode, unpriced,
                 catalogItem(102L, "snowy_christmas_202611", "furniture", "positioned"),
                 catalogItem(103L, "snowy_christmas_202611", "wallpaper", "surface_slot"),
                 catalogItem(104L, "snowy_christmas_202611", "floor", "surface_slot"));
@@ -104,7 +106,7 @@ class ShopQueryServiceTest {
         when(userItemRepository.findByUserIdAndDeletedAtIsNull(1L)).thenReturn(List.of());
 
         assertThat(shopQueryService.getItems(1L, themeId).items())
-                .extracting(ItemResponse::id).containsExactly(100L, 101L);
+                .extracting(ItemResponse::id).containsExactly(100L, 101L, 102L, 103L, 104L);
     }
 
     @Test

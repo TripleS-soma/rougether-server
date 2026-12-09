@@ -241,6 +241,41 @@ class CatalogActivationTest {
                 .andExpect(jsonPath("$.code").value("CATALOG_TARGET_NOT_FOUND"));
     }
 
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void 방_꾸미기_판매_전환은_CSRF를_요구하고_반복해도_가격과_ID가_유지된다() throws Exception {
+        Theme theme = themeRepository.save(new Theme("aurora_glacier_202611", "오로라", null, true));
+        Item floor = itemRepository.save(new Item(theme, "floor", "surface_slot", "floor", null,
+                "바닥", null, null, "items/test/aurora-floor.png", false, true));
+        String path = "/admin/catalog/seasonal-room-items/diamond-sale";
+        String body = "{\"assetKeys\":[\"items/test/aurora-floor.png\"]}";
+        mockMvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mockMvc.perform(put(path).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].id").value(floor.getId().intValue()))
+                    .andExpect(jsonPath("$.items[0].priceAmount").value(10))
+                    .andExpect(jsonPath("$.items[0].purchaseCurrencyType").value("DIAMOND"));
+        }
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void 액세서리가_섞인_요청은_방_가구도_변경하지_않는다() throws Exception {
+        Theme theme = themeRepository.save(new Theme("aurora_glacier_202611", "오로라", null, true));
+        Item chair = itemRepository.save(new Item(theme, "furniture", "positioned", null, null,
+                "의자", null, null, "items/test/aurora-chair.png", false, true));
+        itemRepository.save(new Item(theme, "character_accessory", "character", null, "headwear",
+                "모자", null, null, "items/test/hat.png", false, true));
+        mockMvc.perform(put("/admin/catalog/seasonal-room-items/diamond-sale").with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"assetKeys\":[\"items/test/aurora-chair.png\",\"items/test/hat.png\"]}"))
+                .andExpect(status().isBadRequest());
+        assertThat(chair.getPriceAmount()).isNull();
+        assertThat(chair.getPurchaseCurrencyType()).isNull();
+    }
+
     private Item saveInactiveItem(String themeCode, String assetKey) {
         Theme theme = themeRepository.save(new Theme(themeCode, "활성화 테스트 테마", null, true));
         return itemRepository.save(new Item(theme, "furniture", "positioned", null, null,

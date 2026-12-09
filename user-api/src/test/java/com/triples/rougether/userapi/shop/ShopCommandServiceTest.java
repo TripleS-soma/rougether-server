@@ -33,6 +33,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class ShopCommandServiceTest {
@@ -52,14 +53,16 @@ class ShopCommandServiceTest {
         return item;
     }
 
-    @Test
-    void 구매하면_다이아를_차감하고_아이템을_지급한다() {
-        Item item = purchasableItem(100L, 400);
-        when(item.getId()).thenReturn(100L);
+    @ParameterizedTest
+    @CsvSource({"regular,400", "snowy_christmas_202611,10", "aurora_glacier_202611,10"})
+    void 구매하면_테마의_판매가만큼_다이아를_차감하고_아이템을_지급한다(String themeCode, int price) {
+        Item item = new Item(new Theme(themeCode, "테마", null, true), "furniture", "positioned",
+                null, null, "가구", CurrencyType.DIAMOND, price, "items/test.png", false, true);
+        ReflectionTestUtils.setField(item, "id", 100L);
         when(itemRepository.findById(100L)).thenReturn(Optional.of(item));
         when(userItemRepository.existsByUserIdAndItemIdAndDeletedAtIsNull(1L, 100L)).thenReturn(false);
         UserWallet wallet = mock(UserWallet.class);
-        when(wallet.getBalance()).thenReturn(500, 100);
+        when(wallet.getBalance()).thenReturn(500, 500 - price);
         when(wallet.getCurrencyType()).thenReturn(CurrencyType.DIAMOND);
         when(userWalletRepository.findWithLockByUserIdAndCurrencyType(1L, CurrencyType.DIAMOND)).thenReturn(Optional.of(wallet));
         when(userRepository.getReferenceById(1L)).thenReturn(mock(User.class));
@@ -70,9 +73,9 @@ class ShopCommandServiceTest {
 
         PurchaseResponse response = shopCommandService.purchase(1L, 100L);
 
-        verify(wallet).spend(400);
+        verify(wallet).spend(price);
         // 차감과 같은 트랜잭션에서 원장에 SHOP_PURCHASE 사용 기록을 남긴다(#253)
-        verify(walletHistoryRecorder).record(wallet, -400,
+        verify(walletHistoryRecorder).record(wallet, -price,
                 com.triples.rougether.domain.shared.WalletHistoryReason.SHOP_PURCHASE,
                 com.triples.rougether.domain.member.entity.WalletHistory.SOURCE_ITEM, 100L);
         assertThat(response.userItemId()).isEqualTo(77L);
@@ -150,10 +153,10 @@ class ShopCommandServiceTest {
 
     @ParameterizedTest
     @CsvSource({"furniture,positioned", "wallpaper,surface_slot", "floor,surface_slot"})
-    void 크리스마스_에셋은_활성과_가격이_설정돼도_직접_구매할_수_없다(String category, String placementType) {
+    void 가격이_없는_크리스마스_에셋은_직접_구매할_수_없다(String category, String placementType) {
         Theme theme = new Theme("snowy_christmas_202611", "크리스마스", null, true);
         Item item = new Item(theme, category, placementType, null, null, "이벤트 에셋",
-                CurrencyType.DIAMOND, 400, "items/christmas/test.png", true, true);
+                null, null, "items/christmas/test.png", true, true);
         when(itemRepository.findById(100L)).thenReturn(Optional.of(item));
 
         assertThatThrownBy(() -> shopCommandService.purchase(1L, 100L))
