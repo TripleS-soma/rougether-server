@@ -128,6 +128,14 @@ public class Item implements com.triples.rougether.domain.i18n.LocalizedName {
         this.defaultPositionY = defaultPositionY;
     }
 
+    public void enableDiamondSale(int price) {
+        if (price <= 0) {
+            throw new IllegalArgumentException("다이아 판매가는 양수여야 합니다.");
+        }
+        this.purchaseCurrencyType = CurrencyType.DIAMOND;
+        this.priceAmount = price;
+    }
+
     public void makeGachaOnly() {
         this.purchaseCurrencyType = null;
         this.priceAmount = null;

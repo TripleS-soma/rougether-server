@@ -9,11 +9,13 @@ import com.triples.rougether.adminapi.catalog.error.CatalogActivationInvalidExce
 import com.triples.rougether.common.asset.CharacterAnimationKeys;
 import com.triples.rougether.domain.character.entity.Character;
 import com.triples.rougether.domain.character.repository.CharacterRepository;
+import com.triples.rougether.domain.shared.CurrencyType;
 import com.triples.rougether.domain.shop.entity.Item;
 import com.triples.rougether.domain.shop.repository.ItemRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CatalogActivationService {
 
+    private static final Set<String> SEASONAL_ROOM_THEMES =
+            Set.of("snowy_christmas_202611", "aurora_glacier_202611");
+    private static final int ROOM_SALE_PRICE = 10;
+
     private final ItemRepository itemRepository;
     private final CharacterRepository characterRepository;
     private final AssetStorageService assetStorageService;
@@ -35,6 +41,28 @@ public class CatalogActivationService {
         this.itemRepository = itemRepository;
         this.characterRepository = characterRepository;
         this.assetStorageService = assetStorageService;
+    }
+
+    @Transactional
+    public CatalogItemListResponse enableSeasonalRoomSale(List<String> assetKeys) {
+        List<Item> items = itemRepository.findByAssetKeysForUpdate(assetKeys);
+        if (items.size() != assetKeys.size()) {
+            throw new CatalogActivationInvalidException("존재하지 않거나 중복된 에셋 키가 있습니다.");
+        }
+        for (Item item : items) {
+            boolean roomItem = ("positioned".equals(item.getPlacementType()) && "furniture".equals(item.getCategoryCode()))
+                    || ("surface_slot".equals(item.getPlacementType())
+                    && ("wallpaper".equals(item.getCategoryCode()) || "floor".equals(item.getCategoryCode())));
+            boolean alreadyOnSale = item.getPurchaseCurrencyType() == CurrencyType.DIAMOND
+                    && Integer.valueOf(ROOM_SALE_PRICE).equals(item.getPriceAmount());
+            boolean unpriced = item.getPurchaseCurrencyType() == null && item.getPriceAmount() == null;
+            if (!item.isActive() || !item.getTheme().isActive() || !roomItem
+                    || !SEASONAL_ROOM_THEMES.contains(item.getTheme().getCode()) || (!unpriced && !alreadyOnSale)) {
+                throw new CatalogActivationInvalidException("시즌 방 꾸미기 판매 전환 대상이 아닙니다: " + item.getAssetKey());
+            }
+        }
+        items.forEach(item -> item.enableDiamondSale(ROOM_SALE_PRICE));
+        return new CatalogItemListResponse(items.stream().map(CatalogItemRow::of).toList());
     }
 
     @Transactional(readOnly = true)

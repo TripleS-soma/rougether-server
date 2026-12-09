@@ -1,9 +1,11 @@
 package com.triples.rougether.domain.shop.repository;
 
 import com.triples.rougether.domain.shop.entity.Item;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.query.Param;
@@ -15,6 +17,10 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     @Query("update Item i set i.assetKey = :newKey where i.id = :id and i.assetKey = :expectedKey")
     int replaceAssetKeyIfUnchanged(@Param("id") Long id, @Param("expectedKey") String expectedKey,
                                   @Param("newKey") String newKey);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from Item i where i.assetKey in :keys order by i.id")
+    List<Item> findByAssetKeysForUpdate(@Param("keys") List<String> keys);
 
     List<Item> findByThemeId(Long themeId);
 

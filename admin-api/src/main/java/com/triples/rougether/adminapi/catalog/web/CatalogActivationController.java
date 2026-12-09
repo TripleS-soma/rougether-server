@@ -5,6 +5,7 @@ import com.triples.rougether.adminapi.catalog.dto.CatalogCharacterListResponse;
 import com.triples.rougether.adminapi.catalog.dto.CatalogCharacterRow;
 import com.triples.rougether.adminapi.catalog.dto.CatalogItemListResponse;
 import com.triples.rougether.adminapi.catalog.dto.CatalogItemRow;
+import com.triples.rougether.adminapi.catalog.dto.SeasonalRoomSaleRequest;
 import com.triples.rougether.adminapi.catalog.error.CatalogActivationInvalidException;
 import com.triples.rougether.adminapi.catalog.service.CatalogActivationService;
 import com.triples.rougether.common.error.ErrorResponse;
@@ -40,6 +41,12 @@ public class CatalogActivationController {
     @GetMapping("/characters")
     public CatalogCharacterListResponse getCharacters() {
         return service.getCharacters();
+    }
+
+    @PutMapping("/seasonal-room-items/diamond-sale")
+    public CatalogItemListResponse enableSeasonalRoomSale(
+            @Valid @RequestBody SeasonalRoomSaleRequest request) {
+        return service.enableSeasonalRoomSale(request.assetKeys());
     }
 
     @PutMapping("/items/{itemId}/active")

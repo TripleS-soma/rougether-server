@@ -37,7 +37,7 @@ public class ShopQueryService {
                 .collect(Collectors.toSet());
 
         List<ItemResponse> responses = items.stream()
-                .filter(item -> !EventItemEligibility.isChristmas(item))
+                .filter(item -> !EventItemEligibility.isChristmasGachaOnly(item))
                 .map(item -> ItemResponse.of(item, ownedItemIds.contains(item.getId())))
                 .toList();
 

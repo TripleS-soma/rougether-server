@@ -50,7 +50,7 @@ public class ShopCommandService {
         // 크리스마스 에셋과 캐릭터 악세사리는 카탈로그 가격과 무관하게 뽑기 전용임.
         // 그 외에도 비활성이거나 구매 재화/가격이 없는 아이템은 구매 불가함.
         if (!item.isActive() || PLACEMENT_CHARACTER.equals(item.getPlacementType())
-                || EventItemEligibility.isChristmas(item)
+                || EventItemEligibility.isChristmasGachaOnly(item)
                 || item.getPurchaseCurrencyType() == null
                 || item.getPriceAmount() == null || item.getPriceAmount() <= 0) {
             throw new BusinessException(ShopErrorCode.ITEM_NOT_PURCHASABLE);
