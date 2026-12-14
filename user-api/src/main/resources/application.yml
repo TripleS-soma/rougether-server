@@ -92,6 +92,9 @@ operations:
     environment: ${ROUGETHER_ENVIRONMENT:dev}
     cooldown: ${OPERATIONS_WEBEX_COOLDOWN:PT1M}
     oauth-invalid-token-cooldown: ${OPERATIONS_WEBEX_OAUTH_INVALID_TOKEN_COOLDOWN:PT1H}
+    # 건의사항·버그 제보 알림: 구간(window)당 최대 전송 수. 넘친 제보는 알림만 빠지고 저장은 그대로 된다.
+    user-report-max-per-window: ${OPERATIONS_WEBEX_USER_REPORT_MAX_PER_WINDOW:20}
+    user-report-window: ${OPERATIONS_WEBEX_USER_REPORT_WINDOW:PT10M}
 
 asset:
   s3:
