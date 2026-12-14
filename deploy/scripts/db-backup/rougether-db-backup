@@ -64,6 +64,17 @@ read_alert_setting() {
   docker exec "$ALERT_CONTAINER" cat "$ALERT_CONFIG_DIR/$1" 2>/dev/null | tr -d '\r\n'
 }
 
+# user-api 와 같은 환경 표기를 쓴다. user-api 는 operations.webex.environment 를
+# ROUGETHER_ENVIRONMENT 에서 읽으므로(기본값 dev), 컨테이너 환경 변수 → 설정 파일 → dev 순으로 찾는다.
+read_alert_environment() {
+  local value
+  value="$(docker exec "$ALERT_CONTAINER" printenv ROUGETHER_ENVIRONMENT 2>/dev/null | tr -d '\r\n' || true)"
+  if [ -z "$value" ]; then
+    value="$(read_alert_setting ROUGETHER_ENVIRONMENT || true)"
+  fi
+  printf '%s' "${value:-dev}"
+}
+
 # 실패 사유를 Webex 로 보낸다. 알림이 실패해도 백업의 종료 코드는 바꾸지 않는다.
 notify_failure() {
   local reason token room label dir http_code
@@ -74,9 +85,7 @@ notify_failure() {
     log "alert not sent: webex settings unavailable from $ALERT_CONTAINER"
     return 0
   fi
-  # user-api 와 같은 환경 표기를 쓴다(설정이 없으면 user-api 기본값 dev).
-  label="$(read_alert_setting OPERATIONS_WEBEX_ENVIRONMENT || true)"
-  label="$(plain "${label:-dev}" 30 | tr '[:lower:]' '[:upper:]')"
+  label="$(plain "$(read_alert_environment)" 30 | tr '[:lower:]' '[:upper:]')"
 
   dir="$(mktemp -d /var/tmp/rougether-db-backup-alert.XXXXXX)"
   printf '{"roomId":"%s","markdown":"**[%s] db-backup ERROR**\\n\\n코드: `DB_BACKUP_FAILED`  \\n메시지: %s  \\n시각: %s"}' \

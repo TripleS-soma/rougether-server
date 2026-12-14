@@ -10,7 +10,7 @@
 - 검증: 올리기 전에 gzip 무결성, 최소 크기(1MiB), 덤프 종료 표식(`Dump completed`)을 확인합니다. 하나라도 어긋나면 올리지 않고 0이 아닌 코드로 끝납니다.
 - 업로드: `curl --aws-sigv4`로 올립니다. 서버에 AWS CLI를 설치하지 않습니다. 본문 SHA-256을 `x-amz-content-sha256`으로 보내므로 S3가 받은 내용이 다르면 거부합니다.
 - 결과 기록: 마지막 성공은 `/var/lib/rougether-db-backup/last-success`에 `시각 바이트수 sha256 s3경로` 한 줄로 남습니다.
-- 실패 알림: 0이 아닌 코드로 끝나면 user-api 운영 알림과 같은 Webex 방으로 `[DEV] db-backup ERROR` 메시지를 보냅니다. 봇 토큰과 방 ID는 복사해 두지 않고, 실행 시점에 `rt-final-user-api` 컨테이너의 설정(`/run/rougether/config/OPERATIONS_WEBEX_*`)에서 읽습니다. 환경 표기도 user-api와 같은 값을 따릅니다. 알림 전송이 실패해도 백업의 종료 코드는 그대로입니다.
+- 실패 알림: 0이 아닌 코드로 끝나면 user-api 운영 알림과 같은 Webex 방으로 `[DEV] db-backup ERROR` 메시지를 보냅니다. 봇 토큰과 방 ID는 복사해 두지 않고, 실행 시점에 `rt-final-user-api` 컨테이너의 설정(`/run/rougether/config/OPERATIONS_WEBEX_*`)에서 읽습니다. 환경 표기(`[DEV]`)는 user-api와 같은 `ROUGETHER_ENVIRONMENT` 값을 따릅니다(컨테이너 환경 변수, 설정 파일 순으로 찾고 없으면 `dev`). 알림 전송이 실패해도 백업의 종료 코드는 그대로입니다.
 
 알림을 시험하려면 없는 컨테이너를 가리켜 실패를 유도합니다. 이 실행은 `last-success`를 바꾸지 않습니다.
 
