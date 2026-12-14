@@ -13,6 +13,7 @@ import com.triples.rougether.userapi.bugreport.dto.BugReportListResponse;
 import com.triples.rougether.userapi.bugreport.dto.BugReportResponse;
 import com.triples.rougether.userapi.bugreport.dto.BugReportResponse.BugReportReplyItem;
 import com.triples.rougether.userapi.bugreport.error.BugReportErrorCode;
+import com.triples.rougether.userapi.global.alert.UserReportSubmitted;
 import com.triples.rougether.infra.assets.AssetStorageService;
 import com.triples.rougether.infra.assets.StoredAsset;
 import java.io.IOException;
@@ -21,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -42,17 +44,20 @@ public class BugReportService {
     private final BugReportReplyRepository bugReportReplyRepository;
     private final UserRepository userRepository;
     private final AssetStorageService assetStorageService;
+    private final ApplicationEventPublisher events;
 
     public BugReportService(BugReportRepository bugReportRepository,
                             BugReportImageRepository bugReportImageRepository,
                             BugReportReplyRepository bugReportReplyRepository,
                             UserRepository userRepository,
-                            AssetStorageService assetStorageService) {
+                            AssetStorageService assetStorageService,
+                            ApplicationEventPublisher events) {
         this.bugReportRepository = bugReportRepository;
         this.bugReportImageRepository = bugReportImageRepository;
         this.bugReportReplyRepository = bugReportReplyRepository;
         this.userRepository = userRepository;
         this.assetStorageService = assetStorageService;
+        this.events = events;
     }
 
     @Transactional
@@ -73,6 +78,9 @@ public class BugReportService {
             bugReportImageRepository.save(BugReportImage.of(report, key, i));
             storageKeys.add(key);
         }
+        // 운영 알림은 커밋 뒤에 나간다(WebexUserReportAlertNotifier).
+        events.publishEvent(UserReportSubmitted.bugReport(report.getId(), userId, report.getTitle(),
+                report.getContent(), report.getAppVersion(), report.getDeviceInfo(), storageKeys.size()));
         return BugReportResponse.of(report, storageKeys, List.of());
     }
 

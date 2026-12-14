@@ -18,6 +18,7 @@ import com.triples.rougether.userapi.bugreport.dto.BugReportListResponse;
 import com.triples.rougether.userapi.bugreport.dto.BugReportResponse;
 import com.triples.rougether.userapi.bugreport.error.BugReportErrorCode;
 import com.triples.rougether.userapi.bugreport.service.BugReportService;
+import com.triples.rougether.userapi.global.alert.UserReportSubmitted;
 import com.triples.rougether.infra.assets.AssetStorageService;
 import com.triples.rougether.infra.assets.StoredAsset;
 import java.util.List;
@@ -30,11 +31,14 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Transactional;
 
 // 버그 제보 (#213) - 제출(이미지 검증·저장)·내 목록(본인 것만 최신순).
 @SpringBootTest
 @Transactional
+@RecordApplicationEvents
 class BugReportServiceTest {
 
     @TestConfiguration
@@ -68,6 +72,7 @@ class BugReportServiceTest {
     @Autowired private BugReportReplyRepository bugReportReplyRepository;
     @Autowired private AdminUserRepository adminUserRepository;
     @Autowired private UserRepository userRepository;
+    @Autowired private ApplicationEvents events;
 
     private User user;
     private User other;
@@ -100,6 +105,26 @@ class BugReportServiceTest {
         assertThat(saved.getAppVersion()).isEqualTo("1.2.0");
         assertThat(saved.getDeviceInfo()).isEqualTo("iPhone 15 / iOS 18");
         assertThat(saved.getStatus()).isEqualTo(BugReportStatus.RECEIVED);
+    }
+
+    @Test
+    void 제출하면_운영_알림_이벤트를_한_번_낸다() {
+        BugReportResponse response = bugReportService.submit(user.getId(),
+                " 완료 버튼 안 눌림 ", " 오늘 탭에서 완료가 안 됩니다 ", " 1.2.0 ", " ",
+                List.of(image("a.png"), image("b.png")));
+
+        assertThat(events.stream(UserReportSubmitted.class)).containsExactly(
+                UserReportSubmitted.bugReport(response.bugReportId(), user.getId(),
+                        "완료 버튼 안 눌림", "오늘 탭에서 완료가 안 됩니다", "1.2.0", null, 2));
+    }
+
+    @Test
+    void 이미지_검증에_걸린_제보는_운영_알림_이벤트를_내지_않는다() {
+        assertThatThrownBy(() -> bugReportService.submit(user.getId(), "4장 첨부", "내용", null, null,
+                List.of(image("a.png"), image("b.png"), image("c.png"), image("d.png"))))
+                .isInstanceOf(BusinessException.class);
+
+        assertThat(events.stream(UserReportSubmitted.class)).isEmpty();
     }
 
     @Test

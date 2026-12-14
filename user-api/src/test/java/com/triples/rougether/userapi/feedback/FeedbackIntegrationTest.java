@@ -9,6 +9,7 @@ import com.triples.rougether.domain.feedback.repository.*;
 import com.triples.rougether.domain.member.entity.User;
 import com.triples.rougether.domain.member.repository.UserRepository;
 import com.triples.rougether.userapi.auth.service.TokenService;
+import com.triples.rougether.userapi.global.alert.UserReportSubmitted;
 import com.triples.rougether.userapi.global.security.MemberRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,12 +18,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
+@RecordApplicationEvents
 class FeedbackIntegrationTest {
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     com.triples.rougether.userapi.logingift.service.LoginGiftAccessRecorder loginGiftAccessRecorder;
@@ -35,6 +39,7 @@ class FeedbackIntegrationTest {
     @Autowired AppUpdateRepository updates;
     @Autowired TokenService tokens;
     @Autowired JdbcTemplate jdbc;
+    @Autowired ApplicationEvents events;
     private User owner;
     private String auth;
 
@@ -54,6 +59,23 @@ class FeedbackIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.items[0].title").value("원하는 기능"))
                 .andExpect(jsonPath("$.items[0].userId").doesNotExist());
+    }
+
+    @Test void 건의를_제출하면_운영_알림_이벤트를_한_번_낸다() throws Exception {
+        mvc.perform(post("/api/v1/suggestions").header("Authorization", auth)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"  원하는 기능  \",\"content\":\"  내용  \"}"))
+                .andExpect(status().isCreated());
+        Suggestion saved = suggestions.findAll().stream()
+                .filter(item -> item.getUser().getId().equals(owner.getId())).findFirst().orElseThrow();
+        assertThat(events.stream(UserReportSubmitted.class)).containsExactly(
+                UserReportSubmitted.suggestion(saved.getId(), owner.getId(), "원하는 기능", "내용"));
+    }
+
+    @Test void 거부된_건의는_운영_알림_이벤트를_내지_않는다() throws Exception {
+        mvc.perform(post("/api/v1/suggestions").header("Authorization", auth)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\" \",\"content\":\"내용\"}"))
+                .andExpect(status().isBadRequest());
+        assertThat(events.stream(UserReportSubmitted.class)).isEmpty();
     }
 
     @Test void 비로그인과_일반회원의_업데이트_쓰기를_차단한다() throws Exception {
@@ -108,6 +130,7 @@ class FeedbackIntegrationTest {
         mvc.perform(post("/api/v1/suggestions").header("Authorization", auth)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"제목\",\"content\":\"내용\"}"))
                 .andExpect(status().isNotFound());
+        assertThat(events.stream(UserReportSubmitted.class)).isEmpty();
     }
 
     @Test void 계정_물리삭제는_건의를_함께_삭제한다() {
