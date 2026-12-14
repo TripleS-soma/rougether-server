@@ -1,0 +1,194 @@
+#!/usr/bin/env bash
+# 운영 MySQL 스키마를 논리 덤프해 백업 전용 S3 버킷에 올린다.
+#
+# - 덤프: mysqldump --single-transaction (InnoDB 스냅샷 읽기, 잠금·중단 없음)
+# - 검증: gzip 무결성, 최소 크기, 덤프 종료 표식
+# - 업로드: curl 의 SigV4 서명. 호스트에 AWS CLI 를 설치하지 않는다.
+#   본문 SHA-256 을 x-amz-content-sha256 로 보내 S3 가 받은 내용과 대조하게 한다.
+# - 권한: 호스트 역할은 이 버킷 db/ 경로에 PutObject 만 가진다(읽기·삭제 불가).
+#   버킷은 버전 관리 + 30일 수명 주기라, 같은 키로 덮어써도 이전 판이 남는다.
+# - 실패 알림: 0 이 아닌 코드로 끝나면 user-api 운영 알림과 같은 Webex 방으로 보낸다.
+#   봇 토큰과 방 ID 는 복사해 두지 않고 실행 시점에 user-api 컨테이너의 설정에서 읽는다.
+#
+# 서비스나 컨테이너 상태를 바꾸지 않는다. 실패하면 0 이 아닌 코드로 끝난다.
+set -euo pipefail
+umask 077
+
+BUCKET="${ROUGETHER_DB_BACKUP_BUCKET:-rougether-personal-940482450790-db-backups}"
+REGION="${ROUGETHER_DB_BACKUP_REGION:-ap-northeast-2}"
+CONTAINER="${ROUGETHER_DB_BACKUP_CONTAINER:-rougether-release-mysql-1}"
+CLIENT_CNF="${ROUGETHER_DB_BACKUP_CLIENT_CNF:-/run/release-root.cnf}"
+SCHEMA="${ROUGETHER_DB_BACKUP_SCHEMA:-rougether}"
+CREDENTIALS_FILE="${ROUGETHER_DB_BACKUP_CREDENTIALS:-/root/.aws/credentials}"
+STATE_DIR="${ROUGETHER_DB_BACKUP_STATE_DIR:-/var/lib/rougether-db-backup}"
+MIN_BYTES="${ROUGETHER_DB_BACKUP_MIN_BYTES:-1048576}"
+ALERT_CONTAINER="${ROUGETHER_DB_BACKUP_ALERT_CONTAINER:-rt-final-user-api}"
+ALERT_CONFIG_DIR="${ROUGETHER_DB_BACKUP_ALERT_CONFIG_DIR:-/run/rougether/config}"
+ALERT_URL="${ROUGETHER_DB_BACKUP_ALERT_URL:-https://webexapis.com/v1/messages}"
+# 알림 시험처럼 메시지 끝에 덧붙일 말. 평소에는 비워 둔다.
+ALERT_NOTE="${ROUGETHER_DB_BACKUP_ALERT_NOTE:-}"
+
+STEP="init"
+FAIL_REASON=""
+work=""
+
+log() {
+  printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"
+}
+
+fail() {
+  FAIL_REASON="$*"
+  exit 1
+}
+
+# 알림 본문에 넣을 한 줄 ASCII 문자열로 줄인다(제어 문자·비 ASCII 제거, 길이 제한).
+plain() {
+  printf '%s' "$1" | tr '\r\n\t' '   ' | tr -cd '\040-\176' | cut -c1-"$2"
+}
+
+# JSON 문자열 값으로 쓸 수 있게 만든다. 백틱은 마크다운 코드 표시를 깨므로 작은따옴표로 바꾼다.
+json_escape() {
+  local value="$1" apostrophe="'"
+  value="${value//\\/\\\\}"
+  value="${value//\"/\\\"}"
+  value="${value//\`/$apostrophe}"
+  printf '%s' "$value"
+}
+
+# 값에 '=' 가 들어갈 수 있어(세션 토큰) 첫 '=' 뒤 전체를 값으로 읽는다.
+read_credential() {
+  sed -n -E "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$CREDENTIALS_FILE" | head -n 1
+}
+
+read_alert_setting() {
+  docker exec "$ALERT_CONTAINER" cat "$ALERT_CONFIG_DIR/$1" 2>/dev/null | tr -d '\r\n'
+}
+
+# user-api 와 같은 환경 표기를 쓴다. user-api 는 operations.webex.environment 를
+# ROUGETHER_ENVIRONMENT 에서 읽으므로(기본값 dev), 컨테이너 환경 변수 → 설정 파일 → dev 순으로 찾는다.
+read_alert_environment() {
+  local value
+  value="$(docker exec "$ALERT_CONTAINER" printenv ROUGETHER_ENVIRONMENT 2>/dev/null | tr -d '\r\n' || true)"
+  if [ -z "$value" ]; then
+    value="$(read_alert_setting ROUGETHER_ENVIRONMENT || true)"
+  fi
+  printf '%s' "${value:-dev}"
+}
+
+# 실패 사유를 Webex 로 보낸다. 알림이 실패해도 백업의 종료 코드는 바꾸지 않는다.
+notify_failure() {
+  local reason token room label dir http_code
+  reason="$(json_escape "$(plain "$1" 400)")"
+  token="$(read_alert_setting OPERATIONS_WEBEX_BOT_TOKEN || true)"
+  room="$(read_alert_setting OPERATIONS_WEBEX_ROOM_ID || true)"
+  if [ -z "$token" ] || [ -z "$room" ]; then
+    log "alert not sent: webex settings unavailable from $ALERT_CONTAINER"
+    return 0
+  fi
+  label="$(plain "$(read_alert_environment)" 30 | tr '[:lower:]' '[:upper:]')"
+
+  dir="$(mktemp -d /var/tmp/rougether-db-backup-alert.XXXXXX)"
+  printf '{"roomId":"%s","markdown":"**[%s] db-backup ERROR**\\n\\n코드: `DB_BACKUP_FAILED`  \\n메시지: %s  \\n시각: %s"}' \
+    "$(json_escape "$room")" "$label" "$reason" "$(date -u +%FT%TZ)" > "$dir/payload.json"
+  {
+    printf 'url = "%s"\n' "$ALERT_URL"
+    printf 'header = "Authorization: Bearer %s"\n' "$token"
+    printf 'header = "Content-Type: application/json"\n'
+    printf 'data-binary = "@%s"\n' "$dir/payload.json"
+  } > "$dir/curl.cfg"
+  http_code="$(curl --silent --show-error --max-time 10 --output /dev/null \
+    --write-out '%{http_code}' --config "$dir/curl.cfg" || true)"
+  rm -rf "$dir"
+  if [ "$http_code" = "200" ]; then
+    log "alert sent"
+  else
+    log "alert not sent: webex http=${http_code:-none}"
+  fi
+}
+
+on_exit() {
+  local code=$?
+  trap - EXIT
+  if [ "$code" -ne 0 ]; then
+    local reason="${FAIL_REASON:-unexpected failure at step=$STEP (exit $code)}"
+    if [ -n "$work" ] && [ -s "$work/dump.err" ]; then
+      reason="$reason: $(plain "$(cat "$work/dump.err")" 200)"
+    fi
+    if [ -n "$ALERT_NOTE" ]; then
+      reason="$reason ($(plain "$ALERT_NOTE" 60))"
+    fi
+    log "FAILED: $reason"
+    ( notify_failure "$reason" ) || log "alert not sent: notifier error"
+  fi
+  if [ -n "$work" ]; then
+    rm -rf "$work"
+  fi
+  exit "$code"
+}
+trap on_exit EXIT
+
+mkdir -p "$STATE_DIR"
+exec 8>"$STATE_DIR/lock"
+if ! flock -n 8; then
+  log "another backup is running; skip"
+  exit 0
+fi
+
+work="$(mktemp -d /var/tmp/rougether-db-backup.XXXXXX)"
+
+stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+name="${SCHEMA}-${stamp}.sql.gz"
+dump="$work/$name"
+key="db/$(date -u +%Y/%m)/$name"
+
+STEP="dump"
+log "dump start schema=$SCHEMA container=$CONTAINER"
+docker exec "$CONTAINER" mysqldump --defaults-extra-file="$CLIENT_CNF" \
+  --single-transaction --quick --routines --triggers --hex-blob \
+  --set-gtid-purged=OFF --no-tablespaces --databases "$SCHEMA" \
+  2> "$work/dump.err" | gzip -6 > "$dump"
+if [ -s "$work/dump.err" ]; then
+  log "dump warnings: $(plain "$(cat "$work/dump.err")" 300)"
+  : > "$work/dump.err"
+fi
+
+STEP="verify"
+gzip -t "$dump" || fail "gzip integrity check failed"
+bytes="$(stat -c %s "$dump")"
+[ "$bytes" -ge "$MIN_BYTES" ] || fail "dump too small: ${bytes} bytes"
+if ! zcat "$dump" | tail -n 1 | grep -q 'Dump completed'; then
+  fail "dump has no completion marker"
+fi
+sha="$(sha256sum "$dump" | cut -d' ' -f1)"
+
+STEP="upload"
+access_key="$(read_credential aws_access_key_id)"
+secret_key="$(read_credential aws_secret_access_key)"
+session_token="$(read_credential aws_session_token)"
+if [ -z "$access_key" ] || [ -z "$secret_key" ]; then
+  fail "no AWS credentials in $CREDENTIALS_FILE"
+fi
+
+# 자격 증명이 프로세스 목록에 보이지 않도록 curl 설정 파일(0600, 종료 시 삭제)로 넘긴다.
+config="$work/curl.cfg"
+{
+  printf 'url = "https://%s.s3.%s.amazonaws.com/%s"\n' "$BUCKET" "$REGION" "$key"
+  printf 'upload-file = "%s"\n' "$dump"
+  printf 'aws-sigv4 = "aws:amz:%s:s3"\n' "$REGION"
+  printf 'user = "%s:%s"\n' "$access_key" "$secret_key"
+  printf 'header = "x-amz-content-sha256: %s"\n' "$sha"
+  if [ -n "$session_token" ]; then
+    printf 'header = "x-amz-security-token: %s"\n' "$session_token"
+  fi
+} > "$config"
+
+log "upload start key=$key bytes=$bytes"
+http_code="$(curl --silent --show-error --max-time 1800 --output "$work/response" \
+  --write-out '%{http_code}' --config "$config")" || fail "upload transport error"
+if [ "$http_code" != "200" ]; then
+  fail "upload rejected http=$http_code $(plain "$(head -c 300 "$work/response")" 200)"
+fi
+
+STEP="record"
+printf '%s %s %s s3://%s/%s\n' "$stamp" "$bytes" "$sha" "$BUCKET" "$key" > "$STATE_DIR/last-success"
+log "OK key=$key bytes=$bytes sha256=$sha"
