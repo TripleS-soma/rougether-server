@@ -10,6 +10,15 @@
 - 검증: 올리기 전에 gzip 무결성, 최소 크기(1MiB), 덤프 종료 표식(`Dump completed`)을 확인합니다. 하나라도 어긋나면 올리지 않고 0이 아닌 코드로 끝납니다.
 - 업로드: `curl --aws-sigv4`로 올립니다. 서버에 AWS CLI를 설치하지 않습니다. 본문 SHA-256을 `x-amz-content-sha256`으로 보내므로 S3가 받은 내용이 다르면 거부합니다.
 - 결과 기록: 마지막 성공은 `/var/lib/rougether-db-backup/last-success`에 `시각 바이트수 sha256 s3경로` 한 줄로 남습니다.
+- 실패 알림: 0이 아닌 코드로 끝나면 user-api 운영 알림과 같은 Webex 방으로 `[DEV] db-backup ERROR` 메시지를 보냅니다. 봇 토큰과 방 ID는 복사해 두지 않고, 실행 시점에 `rt-final-user-api` 컨테이너의 설정(`/run/rougether/config/OPERATIONS_WEBEX_*`)에서 읽습니다. 환경 표기도 user-api와 같은 값을 따릅니다. 알림 전송이 실패해도 백업의 종료 코드는 그대로입니다.
+
+알림을 시험하려면 없는 컨테이너를 가리켜 실패를 유도합니다. 이 실행은 `last-success`를 바꾸지 않습니다.
+
+```bash
+ROUGETHER_DB_BACKUP_CONTAINER=rougether-db-backup-alert-test-missing \
+ROUGETHER_DB_BACKUP_ALERT_NOTE="alert test, please ignore" \
+  /usr/local/sbin/rougether-db-backup
+```
 
 ## AWS 리소스
 
@@ -50,7 +59,8 @@ gunzip -c <파일명> | mysql --defaults-extra-file=<client.cnf>
 
 ## 알려진 한계
 
-- 실패 알림이 없습니다. 실패는 로그 파일과 `last-success`의 날짜로만 드러납니다.
+- 알림은 스크립트가 실행돼서 실패했을 때만 갑니다. 서버가 꺼졌거나 cron이 돌지 않아 백업이 아예 시작되지 않은 경우는 알 수 없습니다. 이때는 `last-success`의 날짜와 버킷의 최신 객체로만 드러납니다.
+- user-api 컨테이너가 내려가 있으면 Webex 설정을 읽지 못해 알림이 가지 않습니다. 이 경우 로그에 `alert not sent`가 남습니다.
 - 하루 한 번이라 최대 24시간치가 빠질 수 있습니다. 서버의 binlog(3일 보관)는 같은 디스크에 있어 디스크 장애에는 도움이 되지 않습니다.
 - 올리기 전 클라이언트 측 암호화는 하지 않습니다. 버킷의 서버 측 암호화와 접근 제한에 의존합니다.
 - 실제 복원 시험은 아직 하지 않았습니다. S3에 올라간 첫 덤프의 해시 일치와 테이블 수(116개)까지만 확인했습니다.
