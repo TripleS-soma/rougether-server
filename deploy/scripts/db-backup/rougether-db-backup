@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# 운영 MySQL 스키마를 논리 덤프해 백업 전용 S3 버킷에 올린다.
+#
+# - 덤프: mysqldump --single-transaction (InnoDB 스냅샷 읽기, 잠금·중단 없음)
+# - 검증: gzip 무결성, 최소 크기, 덤프 종료 표식
+# - 업로드: curl 의 SigV4 서명. 호스트에 AWS CLI 를 설치하지 않는다.
+#   본문 SHA-256 을 x-amz-content-sha256 로 보내 S3 가 받은 내용과 대조하게 한다.
+# - 권한: 호스트 역할은 이 버킷 db/ 경로에 PutObject 만 가진다(읽기·삭제 불가).
+#   버킷은 버전 관리 + 30일 수명 주기라, 같은 키로 덮어써도 이전 판이 남는다.
+#
+# 서비스나 컨테이너 상태를 바꾸지 않는다. 실패하면 0 이 아닌 코드로 끝난다.
+set -euo pipefail
+umask 077
+
+BUCKET="${ROUGETHER_DB_BACKUP_BUCKET:-rougether-personal-940482450790-db-backups}"
+REGION="${ROUGETHER_DB_BACKUP_REGION:-ap-northeast-2}"
+CONTAINER="${ROUGETHER_DB_BACKUP_CONTAINER:-rougether-release-mysql-1}"
+CLIENT_CNF="${ROUGETHER_DB_BACKUP_CLIENT_CNF:-/run/release-root.cnf}"
+SCHEMA="${ROUGETHER_DB_BACKUP_SCHEMA:-rougether}"
+CREDENTIALS_FILE="${ROUGETHER_DB_BACKUP_CREDENTIALS:-/root/.aws/credentials}"
+STATE_DIR="${ROUGETHER_DB_BACKUP_STATE_DIR:-/var/lib/rougether-db-backup}"
+MIN_BYTES="${ROUGETHER_DB_BACKUP_MIN_BYTES:-1048576}"
+
+log() {
+  printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"
+}
+
+fail() {
+  log "FAILED: $*"
+  exit 1
+}
+
+# 값에 '=' 가 들어갈 수 있어(세션 토큰) 첫 '=' 뒤 전체를 값으로 읽는다.
+read_credential() {
+  sed -n -E "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$CREDENTIALS_FILE" | head -n 1
+}
+
+mkdir -p "$STATE_DIR"
+exec 8>"$STATE_DIR/lock"
+if ! flock -n 8; then
+  log "another backup is running; skip"
+  exit 0
+fi
+
+work="$(mktemp -d /var/tmp/rougether-db-backup.XXXXXX)"
+trap 'rm -rf "$work"' EXIT
+
+stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+name="${SCHEMA}-${stamp}.sql.gz"
+dump="$work/$name"
+key="db/$(date -u +%Y/%m)/$name"
+
+log "dump start schema=$SCHEMA container=$CONTAINER"
+docker exec "$CONTAINER" mysqldump --defaults-extra-file="$CLIENT_CNF" \
+  --single-transaction --quick --routines --triggers --hex-blob \
+  --set-gtid-purged=OFF --no-tablespaces --databases "$SCHEMA" \
+  | gzip -6 > "$dump"
+
+gzip -t "$dump" || fail "gzip integrity check"
+bytes="$(stat -c %s "$dump")"
+[ "$bytes" -ge "$MIN_BYTES" ] || fail "dump too small: ${bytes} bytes"
+if ! zcat "$dump" | tail -n 1 | grep -q 'Dump completed'; then
+  fail "dump has no completion marker"
+fi
+sha="$(sha256sum "$dump" | cut -d' ' -f1)"
+
+access_key="$(read_credential aws_access_key_id)"
+secret_key="$(read_credential aws_secret_access_key)"
+session_token="$(read_credential aws_session_token)"
+if [ -z "$access_key" ] || [ -z "$secret_key" ]; then
+  fail "no AWS credentials in $CREDENTIALS_FILE"
+fi
+
+# 자격 증명이 프로세스 목록에 보이지 않도록 curl 설정 파일(0600, 종료 시 삭제)로 넘긴다.
+config="$work/curl.cfg"
+{
+  printf 'url = "https://%s.s3.%s.amazonaws.com/%s"\n' "$BUCKET" "$REGION" "$key"
+  printf 'upload-file = "%s"\n' "$dump"
+  printf 'aws-sigv4 = "aws:amz:%s:s3"\n' "$REGION"
+  printf 'user = "%s:%s"\n' "$access_key" "$secret_key"
+  printf 'header = "x-amz-content-sha256: %s"\n' "$sha"
+  if [ -n "$session_token" ]; then
+    printf 'header = "x-amz-security-token: %s"\n' "$session_token"
+  fi
+} > "$config"
+
+log "upload start key=$key bytes=$bytes"
+http_code="$(curl --silent --show-error --max-time 1800 --output "$work/response" \
+  --write-out '%{http_code}' --config "$config")" || fail "upload transport error"
+if [ "$http_code" != "200" ]; then
+  fail "upload rejected http=$http_code body=$(head -c 300 "$work/response" | tr -d '\n')"
+fi
+
+printf '%s %s %s s3://%s/%s\n' "$stamp" "$bytes" "$sha" "$BUCKET" "$key" > "$STATE_DIR/last-success"
+log "OK key=$key bytes=$bytes sha256=$sha"
