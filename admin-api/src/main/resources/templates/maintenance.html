@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rougether Admin · 서비스 점검</title>
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net">
+    <link rel="stylesheet"
+          href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+    <link rel="stylesheet" th:href="@{/css/admin.css}">
+
+</head>
+<body class="app-body">
+    <header th:replace="~{fragments/header :: header('maintenance')}"></header>
+
+    <main class="app-main">
+        <section class="upload-card">
+            <div class="upload-head">
+                <h2>서비스 점검 <span class="badge" th:text="${state}"></span></h2>
+                <p>한국 시간 기준 · 한 번에 한 건만 예약할 수 있습니다. 종료 시각에 자동으로 해제됩니다.</p>
+            </div>
+            <p th:if="${error}" class="alert alert-error" role="alert" th:text="${error}"></p>
+            <p th:if="${success}" role="status" th:text="${success}"></p>
+            <form th:if="${initialize}" th:action="@{/maintenance}" method="post" class="upload-form">
+                <p>공개 안내 파일이 없거나 읽기 권한이 없습니다. 기존 파일이 있으면 초기화되지 않습니다.</p>
+                <input type="hidden" name="revision" value="">
+                <button class="btn-primary" name="action" value="initialize">정상 운영 상태로 최초 생성</button>
+            </form>
+            <form th:if="${revision}" th:action="@{/maintenance}" method="post" class="upload-form">
+                <input type="hidden" name="revision" th:value="${revision}">
+                <label class="field">사전 공지 시작
+                    <input type="datetime-local" name="announce" th:value="${announce}">
+                    <span class="field-hint">비워 두면 바로 앱 상단에 공지합니다. 점검 시작과 같으면 사전 공지를 생략합니다.</span>
+                </label>
+                <label class="field">점검 시작
+                    <input type="datetime-local" name="start" th:value="${start}">
+                </label>
+                <label class="field">점검 종료
+                    <input type="datetime-local" name="end" th:value="${end}" required>
+                    <span class="field-hint">최대 24시간입니다. 연장하려면 종료 전에 일정을 수정하세요.</span>
+                </label>
+                <label class="field">앱에 공개할 안내 문구
+                    <textarea rows="4" name="message" required maxlength="240" th:text="${message}"
+                              placeholder="더 안정적인 서비스를 위해 서버를 점검합니다."></textarea>
+                    <span class="field-hint">누구나 볼 수 있습니다. 개인정보나 내부 정보를 입력하지 마세요.</span>
+                </label>
+                <button class="btn-primary" name="action" value="save"
+                        th:text="${scheduled == true ? '일정 및 공지 수정' : '점검 예약 및 공지 게시'}"></button>
+                <button type="submit" class="btn-secondary" name="action" value="now"
+                        onclick="return confirm('시작 시각을 무시하고 지금부터 사용자 앱과 API 이용을 제한할까요?')">즉시 점검 시작</button>
+                <button th:if="${scheduled}" class="btn-secondary" name="action" value="cancel" formnovalidate
+                        onclick="return confirm('공지와 점검을 해제하고 사용자 이용을 허용할까요?')">예약 취소 / 점검 종료</button>
+            </form>
+            <section th:if="${revision}" class="upload-form">
+                <h3>앱 공개 상태</h3>
+                <p id="delivery" role="status" th:attr="data-expected=${published}">공개 파일을 확인하고 있습니다.</p>
+                <button type="button" class="btn-secondary" id="checkDelivery">공개 상태 다시 확인</button>
+                <a id="publicFile" th:href="${publicUrl}" target="_blank" rel="noopener noreferrer">공개 파일 열기 ↗</a>
+            </section>
+            <p class="field-hint">점검 중에는 사용자 API가 제한됩니다. 관리자, 배치, 이미 진행 중인 작업은 계속 동작합니다.</p>
+        </section>
+    </main>
+    <script th:if="${revision}" th:src="@{/js/maintenance.js}"></script>
+</body>
+</html>

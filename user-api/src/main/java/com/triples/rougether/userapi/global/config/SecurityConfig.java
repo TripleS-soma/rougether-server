@@ -9,6 +9,7 @@ import com.triples.rougether.userapi.global.security.RestAccessDeniedHandler;
 import com.triples.rougether.userapi.global.security.RestAuthenticationEntryPoint;
 import java.util.List;
 import java.util.stream.Stream;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -35,7 +36,7 @@ public class SecurityConfig {
     private final LoginGiftAccessRecorder loginGiftAccessRecorder;
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<MaintenanceSchedule> schedule) throws Exception {
         // Security 체인 안에서만 실행되게 Filter bean으로 등록하지 않음(서블릿 필터 이중 등록 방지).
         UserDailyActivityFilter userDailyActivityFilter = new UserDailyActivityFilter(
                 userDailyActivityRecorder::record);
@@ -77,6 +78,7 @@ public class SecurityConfig {
                 .addFilterAfter(new LoginGiftAccessFilter(loginGiftAccessRecorder), JwtAuthenticationFilter.class)
                 .addFilterAfter(userDailyActivityFilter, LoginGiftAccessFilter.class);
 
+        schedule.ifAvailable(s -> http.addFilterBefore(s.filter(), JwtAuthenticationFilter.class));
         return http.build();
     }
 

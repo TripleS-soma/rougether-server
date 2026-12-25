@@ -134,7 +134,14 @@ body {
 .app-body { background: var(--bg); min-height: 100vh; }
 
 .app-header {
-    height: 64px;
+    --primary: #13846b;
+    --primary-strong: #11634f;
+    --primary-soft: #e6f4ed;
+    --border: #e0e8e5;
+    --text: #19322f;
+    --text-soft: #526662;
+    --shadow: 0 12px 34px #1739321a, 0 2px 5px #17393208;
+    height: 68px;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
     display: flex;
@@ -143,11 +150,16 @@ body {
     padding: 0 28px;
     position: sticky;
     top: 0;
-    z-index: 10;
+    z-index: 30;
 }
 
-.brand-sm .brand-mark { width: 38px; height: 38px; font-size: 19px; border-radius: 11px; }
-.brand-sm h1 { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+.brand-sm .brand-mark { width: 38px; height: 38px; background: #164b42; box-shadow: none; border-radius: 12px; }
+.brand-sm .brand-mark svg { width: 24px; height: 24px; color: #dcf6ce; }
+.app-header .admin-name { letter-spacing: -.04em; }
+.app-header .badge { font-size: 10px; letter-spacing: .06em; }
+.admin-menu a:focus-visible, .admin-menu summary:focus-visible { outline: 2px solid var(--primary); }
+.admin-menu [aria-current="page"] { font-weight: 700; }
+.brand-sm .admin-name { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
 
 .header-right { display: flex; align-items: center; gap: 14px; }
 .header-right form { margin: 0; }
@@ -255,25 +267,53 @@ body {
 .result-url:hover { text-decoration: underline; }
 
 /* ===== 헤더 네비게이션 ===== */
-.app-nav {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    white-space: nowrap;
-    scrollbar-width: none;
+#member-list { scroll-margin-top: 82px; }
+.app-header .brand { text-decoration: none; color: var(--text); gap: 10px; }
+.admin-menu, .admin-menu summary { display: flex; align-items: center; }
+.admin-menu { gap: 4px; font-size: 14px; font-weight: 600; color: var(--text-soft); }
+.admin-menu details { position: relative; }
+.admin-menu a, .admin-menu summary {
+    cursor: pointer; padding: 11px 13px; border-radius: 9px; color: inherit; text-decoration: none;
+    white-space: nowrap; list-style: none;
 }
-.app-nav::-webkit-scrollbar { display: none; }
-.app-nav a {
-    padding: 8px 14px;
-    border-radius: 9px;
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--text-soft);
-    text-decoration: none;
-    transition: color .15s, background .15s;
+.admin-menu summary::-webkit-details-marker { display: none; }
+.admin-menu summary::after {
+    content: ''; margin: -3px 0 0 9px; width: 6px; height: 6px;
+    border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
 }
-.app-nav a:hover { color: var(--primary); }
-.app-nav a.active { color: var(--primary-strong); background: var(--primary-soft); }
+.admin-menu details[open] summary::after { margin-top: 3px; transform: rotate(225deg); }
+.admin-menu a:hover, .admin-menu summary:hover, .admin-menu [aria-current],
+.admin-menu details[open] summary, .admin-menu details:has([aria-current]) summary {
+    background: var(--primary-soft); color: var(--primary-strong);
+}
+.admin-menu details > div {
+    position: absolute; top: calc(100% + 7px); left: 0; z-index: 1; min-width: 176px;
+    padding: 6px; display: grid; gap: 2px; color: var(--text); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 13px; box-shadow: var(--shadow);
+}
+.admin-menu details:last-child > div { left: auto; right: 0; }
+.user-chip { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 120px; }
+@media (max-width: 1120px) {
+    .app-header { position: relative; height: auto; flex-wrap: wrap; padding: 12px 18px; gap: 10px; }
+    .admin-menu { order: 3; width: 100%; justify-content: center; position: relative; }
+    #member-list { scroll-margin-top: 130px; }
+}
+@media (max-width: 620px) {
+    .app-header { padding-inline: 12px; }
+    .admin-menu { justify-content: space-between; gap: 0; font-size: 13px; }
+    .admin-menu details { position: static; }
+    .admin-menu summary, .admin-menu > a { padding: 12px 6px; }
+    .admin-menu summary::after { width: 5px; height: 5px; margin-left: 5px; }
+    .admin-menu details > div, .admin-menu details:last-child > div {
+        left: 0; right: 0; top: calc(100% + 3px); max-height: 55vh; overflow-y: auto;
+    }
+    .admin-menu details a { padding-block: 14px; font-size: 15px; }
+}
+@media (max-width: 380px) {
+    .admin-menu { flex-wrap: wrap; }
+    .admin-menu summary::after, .admin-name .badge { display: none; }
+}
+
 
 /* ===== Asset Foundry ===== */
 .app-main--foundry { max-width: 1800px; padding: 26px 28px 36px; }
@@ -1477,7 +1517,6 @@ body {
 
 @media (max-width: 980px) {
     .app-header { position: relative; height: auto; min-height: 64px; flex-wrap: wrap; gap: 8px 18px; padding-top: 10px; padding-bottom: 10px; }
-    .app-nav { order: 3; width: 100%; justify-content: center; }
     .studio-heading { align-items: flex-start; flex-direction: column; }
     .renderer-contract { min-width: 0; width: 100%; }
     .studio-layout { grid-template-columns: 1fr; }
@@ -1503,10 +1542,8 @@ body {
 }
 
 @media (max-width: 520px) {
-    .brand-sm h1 { font-size: 15px; }
+    .brand-sm .admin-name { font-size: 15px; }
     .header-right { margin-left: auto; }
-    .app-nav { justify-content: flex-start; overflow-x: auto; }
-    .app-nav a { flex: 0 0 auto; padding: 7px 10px; font-size: 12px; }
     .studio-heading h2 { font-size: 23px; }
     .furniture-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
     .scale-quick-actions { grid-template-columns: 1fr 1fr; }
