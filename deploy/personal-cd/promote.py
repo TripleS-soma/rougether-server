@@ -210,6 +210,31 @@ def prepare():
     return {"peer": own, "sha": hashlib.sha256(cipher).hexdigest()}
 
 
+def startup_stage(path):
+    # 원문, 예외 메시지 및 설정값은 임시 서버 밖으로 전송하지 않는다.
+    with path.open("rb") as source:
+        source.seek(max(0, path.stat().st_size - 65536))
+        tail = source.read()
+    for marker, stage in (
+        (b"OutOfMemoryError", "memory"),
+        (b"SSLHandshakeException", "tls"),
+        (b"Access denied for user", "db-auth"),
+        (b"Communications link failure", "db-connect"),
+        (b"Connection refused", "refused"),
+        (b"SocketTimeoutException", "timeout"),
+        (b"Could not resolve placeholder", "config"),
+        (b"APPLICATION FAILED TO START", "failed"),
+        (b"Tomcat started", "listening"),
+        (b"Initialized JPA", "jpa"),
+        (b"Start completed", "pool"),
+        (b"HikariPool", "database"),
+        (b"Tomcat initialized", "context"),
+    ):
+        if marker in tail:
+            return stage
+    return "starting" if tail else "empty"
+
+
 def warm():
     peer()
     for name, sha in HASHES.items():
@@ -250,7 +275,7 @@ def warm():
     try:
         wait_for(
             lambda: all(local_status("127.0.0.1", p, h) for p, h in APPS.values()),
-            220,
+            480,
             "temporary JVM readiness",
         )
     except RuntimeError:
@@ -261,8 +286,9 @@ def warm():
             except (OSError, http.client.HTTPException):
                 code = 0
             st = inspect("rt-temp-" + app)["State"]
+            stage = startup_stage(RAM / (app + ".startup"))
             info.append(
-                f"{app} http {code} exit {st['ExitCode']} oom {st['OOMKilled']}"
+                f"{app} {code} {stage} run {st['Running']} x {st['ExitCode']} oom {st['OOMKilled']}"
             )
         raise RuntimeError("temporary readiness " + ", ".join(info))
     code, body = internal_response("127.0.0.1", 8081, "/css/admin.css")

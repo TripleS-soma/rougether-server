@@ -300,6 +300,8 @@ def run_app(app, temp, root, settings, env):
     else:
         opts.update(ADMIN_SEED_ENABLED="false")
     if temp:
+        # 두 JVM이 함께 시작하는 단기 임시 서버에서 초기 JIT 부하를 제한한다.
+        opts["JAVA_TOOL_OPTIONS"] += " -XX:TieredStopAtLevel=1"
         for key in (
             "FURNITURE_LAMBDA_DISPATCH_ENABLED",
             "BILLING_WORKER_ENABLED",
