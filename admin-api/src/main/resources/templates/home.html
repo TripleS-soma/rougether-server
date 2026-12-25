@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+    <title>Rougether Admin · 운영 현황</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+    <link rel="stylesheet" th:href="@{/css/admin.css}">
+    <link rel="stylesheet" th:href="@{/css/home.css}">
+</head>
+<body class="app-body home-page">
+    <header th:replace="~{fragments/header :: header('home')}"></header>
+    <main class="admin-home">
+        <div class="home-heading">
+            <h1>운영 현황</h1>
+            <span th:if="${asOf}" th:text="|${asOf} 기준 (KST)|"></span>
+            <a th:href="@{/}" aria-label="운영 현황 새로고침"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg>새로고침</a>
+        </div>
+        <section th:if="${metrics}" aria-label="회원 현황">
+            <div class="home-stats">
+                <a class="home-primary" th:href="@{/users(activity='WITHIN_1_DAY')} + '#member-list'">
+                    <svg class="night-scene" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" viewBox="0 0 400 260" fill="none">
+                        <defs>
+                            <radialGradient id="halo"><stop stop-color="#ffefa8" stop-opacity=".4"/><stop offset="1" stop-color="#ffefa8" stop-opacity="0"/></radialGradient>
+                            <linearGradient id="mist"><stop stop-color="#234f51" stop-opacity="0"/><stop offset="1" stop-color="#66ab91"/></linearGradient>
+                            <path id="star" d="M0 -6Q.7 -.7 5 0Q.7 .7 0 6Q-.7 .7 -5 0Q-.7 -.7 0 -6" fill="#fff3bf"/>
+                        </defs>
+                        <circle cx="289" cy="78" r="113" fill="url(#halo)"/>
+                        <circle cx="289" cy="78" r="33" fill="#fff1b6"/>
+                        <g fill="#fcf4cc">
+                            <circle cx="114" cy="82" r="1.3"/><circle cx="194" cy="59" r="1.8"/>
+                            <circle cx="240" cy="23" r="1"/><circle cx="365" cy="93" r="1.5"/>
+                            <circle cx="161" cy="145" r="1.5"/><circle cx="224" cy="114" r="1.1"/>
+                            <circle cx="320" cy="28" r="1"/><circle cx="131" cy="16" r="1"/>
+                        </g>
+                        <use href="#star" x="153" y="49"/><use href="#star" x="345" y="54"/>
+                        <use href="#star" x="202" y="99"/><use href="#star" x="325" y="129"/>
+                        <path d="M0 210Q77 182 129 185C226 190 286 109 400 120V260H0Z" fill="url(#mist)"/>
+                        <path d="M0 230Q126 164 243 193T400 161V260H0Z" fill="#286963"/>
+                        <path d="M100 260Q260 203 400 141V260Z" fill="#1a524f"/>
+                        <path d="M0 260Q161 218 218 218T400 192V260Z" fill="#103f40"/>
+                        <g fill="#0d3438">
+                            <path d="M400 260H110Q191 206 282 211T400 186Z"/>
+                            <path d="M249 213Q235 198 255 175Q238 165 248 137L262 147Q271 144 279 147L293 137Q303 165 285 175Q305 200 289 215Z"/>
+                            <path d="M282 207C319 231 344 182 363 207" stroke="#0d3438" stroke-width="10" stroke-linecap="round"/>
+                            <path d="M372 197Q344 187 342 173Q362 173 372 197M373 197Q363 161 376 154Q383 169 373 197M373 197Q378 174 397 171Q395 186 373 197"/>
+                        </g>
+                        <path d="M247 156L249 139L262 148Q272 145 279 148L292 139L294 155" stroke="#e3dea3" stroke-width="2" stroke-linejoin="round"/>
+                        <path d="M256 176Q271 182 284 176" stroke="#f7a273" stroke-width="3"/>
+                        <circle cx="283" cy="180" r="3" fill="#ffdc87"/>
+                    </svg>
+                    <span>최근 24시간 접속자</span>
+                    <strong><b th:text="${#numbers.formatInteger(metrics.accessed24h, 1, 'COMMA')}"></b>명</strong>
+                    <span>접속 회원 보기 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span>
+                </a>
+                <div class="home-summary">
+                    <a th:href="@{/users(activity='WITHIN_7_DAYS')} + '#member-list'">
+                        최근 7일 접속자
+                        <strong><b th:text="${#numbers.formatInteger(metrics.accessed7d, 1, 'COMMA')}"></b>명</strong>
+                    </a>
+                    <div>최근 7일 신규 가입
+                        <strong><b th:text="${#numbers.formatInteger(metrics.joined7d, 1, 'COMMA')}"></b>명</strong>
+                    </div>
+                    <div>전체 회원
+                        <strong><b th:text="${#numbers.formatInteger(metrics.members, 1, 'COMMA')}"></b>명</strong>
+                    </div>
+                </div>
+            </div>
+            <p class="home-note">로그인 또는 자동 인증 갱신 기준 · 중복, 탈퇴 회원, 봇, AI 계정 제외</p>
+        </section>
+        <p th:unless="${metrics}" class="alert alert-error" role="alert">회원 현황을 불러오지 못했어요. 잠시 후 새로고침해 주세요.</p>
+        <h2>자주 쓰는 메뉴</h2>
+        <nav class="home-links" aria-label="자주 쓰는 메뉴">
+            <a th:href="@{/users}"><i><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4a4 4 0 1 0 .01 0M2 20v-1a6 5 0 0 1 12 0v1M16 5a3.5 3.5 0 0 1 0 7m2 3q4 1 4 5"/></svg></i><strong>유저 관리</strong><span>회원 검색과 계정 정보</span></a>
+            <a th:href="@{/bug-reports}"><i><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9h10v6a5 5 0 0 1-10 0zM9 9V7a3 3 0 0 1 6 0v2M9 5 7 3m8 2 2-2M7 11 3 8m4 6H3m4 3-4 3m14-9 4-3m-4 6h4m-4 3 4 3m-9-7v6"/></svg></i><strong>버그 제보</strong><span>오류 확인과 답장</span></a>
+            <a th:href="@{/feedback}"><i><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18 3 21V7q0-3 3-3h12q3 0 3 3v8q0 3-3 3ZM8 9h8m-8 4h5"/></svg></i><strong>건의·업데이트</strong><span>사용자 의견과 업데이트 관리</span></a>
+            <a th:href="@{/user-activities}"><i><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg></i><strong>사용자 활동</strong><span>날짜별 이용 기록</span></a>
+            <a th:href="@{/maintenance}"><i><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4a6 6 0 0 0-6 8L3 17a2.8 2.8 0 1 0 4 4l6-6a6 6 0 0 0 7-8l-4 4-4-4 3-3Z"/></svg></i><strong>서비스 점검</strong><span>점검 예약과 사전 공지</span></a>
+            <a th:href="@{/item-slots}"><i><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10V7q0-3 3-3h8q3 0 3 3v3M7 15v-3a2.5 2.5 0 0 0-5 0v4q0 3 3 3h14q3 0 3-3v-4a2.5 2.5 0 0 0-5 0v3ZM5 19v2m14-2v2"/></svg></i><strong>가구 관리</strong><span>가구 배치와 미리보기</span></a>
+        </nav>
+    </main>
+</body>
+</html>

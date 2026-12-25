@@ -12,35 +12,7 @@
     <link rel="stylesheet" th:href="@{/css/admin.css}">
 </head>
 <body class="app-body">
-    <header class="app-header">
-        <div class="brand brand-sm">
-            <span class="brand-mark">R</span>
-            <h1>Rougether <span class="badge">ADMIN</span></h1>
-        </div>
-        <nav class="app-nav">
-            <a th:href="@{/}">에셋 업로드</a>
-            <a th:href="@{/assets}">에셋 조회</a>
-            <a th:href="@{/asset-foundry}">Asset Foundry</a>
-            <a th:href="@{/catalog}">카탈로그</a>
-            <a th:href="@{/item-slots}">가구 관리</a>
-            <a th:href="@{/user-activities}">사용자 활동</a>
-            <a th:href="@{/users}" class="active">유저 관리</a>
-            <a th:href="@{/weekly-reports}">AI 회고</a>
-            <a th:href="@{/recommendations}">AI 추천</a>
-            <a th:href="@{/banned-words}">금칙어</a>
-            <a th:href="@{/feedback}">건의·업데이트</a>
-            <a th:href="@{/bug-reports}">버그 제보</a>
-            <a th:href="@{/notification-campaigns}">알림 발송</a>
-            <a th:href="@{/content-reports}">신고</a>
-            <a th:href="@{/feed-posts}">피드</a>
-        </nav>
-        <div class="header-right">
-            <span class="user-chip"><span th:text="${username}">admin</span> 님</span>
-            <form th:action="@{/logout}" method="post">
-                <button type="submit" class="btn-ghost">로그아웃</button>
-            </form>
-        </div>
-    </header>
+    <header th:replace="~{fragments/header :: header('users')}"></header>
 
     <main class="app-main app-main--wide observation-main">
         <section class="upload-card">
@@ -189,7 +161,7 @@
                     선택하지 않은 탈퇴는 미선택으로 표시합니다. 과거 누적 탈퇴 수와는 기준이 다릅니다.</span>
             </div>
 
-            <div class="observation-filters">
+            <div class="observation-filters" id="member-list">
                 <label class="observation-filter observation-filter--search">
                     <span>사용자 검색</span>
                     <input type="search" id="query" class="slot-search" placeholder="이메일·닉네임">
@@ -276,6 +248,10 @@
         const queryInput = document.getElementById('query');
         const accountStatusInput = document.getElementById('accountStatus');
         const activityInput = document.getElementById('activity');
+        const initialActivity = new URLSearchParams(window.location.search).get('activity');
+        if (['WITHIN_1_DAY', 'WITHIN_7_DAYS'].includes(initialActivity)) {
+            activityInput.value = initialActivity;
+        }
         const onboardingInput = document.getElementById('onboarding');
         const countEl = document.getElementById('count');
         const pageInfoEl = document.getElementById('pageInfo');

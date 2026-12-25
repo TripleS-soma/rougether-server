@@ -1,0 +1,57 @@
+<header xmlns:th="http://www.thymeleaf.org" th:fragment="header(page)" class="app-header">
+    <a class="brand brand-sm" th:href="@{/}" aria-label="루게더 관리자 홈">
+        <span class="brand-mark"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8v7q0 3-3 3H6q-3 0-3-3ZM8 13l3 3 5-6"/></svg></span>
+        <span class="admin-name">Rougether <span class="badge">ADMIN</span></span>
+    </a>
+    <nav class="admin-menu" aria-label="관리자 메뉴">
+        <a th:href="@{/}" th:attr="aria-current=${page == 'home' ? 'page' : null}">홈</a>
+        <details name="admin-section">
+            <summary>사용자</summary>
+            <div>
+                <a th:href="@{/users}" th:attr="aria-current=${page == 'users' ? 'page' : null}">유저 관리</a>
+                <a th:href="@{/user-activities}" th:attr="aria-current=${page == 'user-activities' ? 'page' : null}">사용자 활동</a>
+            </div>
+        </details>
+        <details name="admin-section">
+            <summary>제보·신고</summary>
+            <div>
+                <a th:href="@{/bug-reports}" th:attr="aria-current=${page == 'bug-reports' ? 'page' : null}">버그 제보</a>
+                <a th:href="@{/feedback}" th:attr="aria-current=${page == 'feedback' ? 'page' : null}">건의·업데이트</a>
+                <a th:href="@{/content-reports}" th:attr="aria-current=${page == 'content-reports' ? 'page' : null}">신고</a>
+                <a th:href="@{/feed-posts}" th:attr="aria-current=${page == 'feed-posts' ? 'page' : null}">피드</a>
+                <a th:href="@{/banned-words}" th:attr="aria-current=${page == 'banned-words' ? 'page' : null}">금칙어</a>
+            </div>
+        </details>
+        <details name="admin-section">
+            <summary>운영</summary>
+            <div>
+                <a th:href="@{/maintenance}" th:attr="aria-current=${page == 'maintenance' ? 'page' : null}">서비스 점검</a>
+                <a th:href="@{/notification-campaigns}" th:attr="aria-current=${page == 'notification-campaigns' ? 'page' : null}">알림 발송</a>
+            </div>
+        </details>
+        <details name="admin-section">
+            <summary>꾸미기</summary>
+            <div>
+                <a th:href="@{/item-slots}" th:attr="aria-current=${page == 'item-slots' ? 'page' : null}">가구 관리</a>
+                <a th:href="@{/catalog}" th:attr="aria-current=${page == 'catalog' ? 'page' : null}">카탈로그</a>
+                <a th:href="@{/assets}" th:attr="aria-current=${page == 'assets' ? 'page' : null}">에셋 조회</a>
+                <a th:href="@{/upload}" th:attr="aria-current=${page == 'upload' ? 'page' : null}">에셋 업로드</a>
+                <a th:href="@{/asset-foundry}" th:attr="aria-current=${page == 'asset-foundry' ? 'page' : null}">Asset Foundry</a>
+            </div>
+        </details>
+        <details name="admin-section">
+            <summary>AI</summary>
+            <div>
+                <a th:href="@{/weekly-reports}" th:attr="aria-current=${page == 'weekly-reports' ? 'page' : null}">AI 회고</a>
+                <a th:href="@{/recommendations}" th:attr="aria-current=${page == 'recommendations' ? 'page' : null}">AI 추천</a>
+            </div>
+        </details>
+    </nav>
+    <div class="header-right">
+        <span class="user-chip"><span th:text="${username}">admin</span> 님</span>
+        <form th:action="@{/logout}" method="post">
+            <button type="submit" class="btn-ghost">로그아웃</button>
+        </form>
+    </div>
+    <script defer th:src="@{/js/admin-menu.js}"></script>
+</header>

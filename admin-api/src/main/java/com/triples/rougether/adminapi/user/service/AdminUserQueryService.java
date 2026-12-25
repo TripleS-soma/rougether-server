@@ -65,6 +65,20 @@ public class AdminUserQueryService {
         this.houseMemberRepository = houseMemberRepository;
     }
 
+    public record HomeMetrics(long accessed24h, long accessed7d, long joined7d, long members, Instant asOf) {}
+
+    public HomeMetrics getHomeMetrics() {
+        Instant now = Instant.now();
+        Instant week = now.minus(Duration.ofDays(RECENT_WINDOW_DAYS));
+        return new HomeMetrics(
+                userRepository.countByDeletedAtIsNullAndBotFalseAndLastAccessedAtGreaterThanEqual(
+                        accessedAfter(AdminUserActivityFilter.WITHIN_1_DAY, now)),
+                userRepository.countByDeletedAtIsNullAndBotFalseAndLastAccessedAtGreaterThanEqual(week),
+                userRepository.countByDeletedAtIsNullAndBotFalseAndCreatedAtGreaterThanEqual(week),
+                userRepository.countByDeletedAtIsNullAndBotFalse(),
+                now);
+    }
+
     public AdminUserSummaryResponse getSummary() {
         Instant now = Instant.now();
         Instant sevenDaysAgo = now.minus(Duration.ofDays(RECENT_WINDOW_DAYS));

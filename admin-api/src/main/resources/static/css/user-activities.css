@@ -1,6 +1,5 @@
 .activity-main { display: grid; gap: 20px; }
 .activity-page .brand, .activity-page .header-right { flex-shrink: 0; white-space: nowrap; }
-.activity-page .app-nav { min-width: 0; }
 .activity-heading, .activity-result-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .activity-heading h2 { margin: 8px 0; font-size: 27px; }
 .activity-heading p, .activity-result-head p { color: var(--text-soft); font-size: 14px; line-height: 1.6; }

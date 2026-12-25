@@ -10,7 +10,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 // 어드민 인증: admin_users 기반(AdminUserDetailsService) + BCrypt + Thymeleaf form login.
-// 유저(소셜 로그인)와 완전히 분리. 로그인 후 메인(/) 은 에셋 업로드 화면.
+// 유저(소셜 로그인)와 완전히 분리. 로그인 후 메인(/) 은 운영 현황 화면.
 @Configuration
 public class AdminSecurityConfig {
 
@@ -22,6 +22,7 @@ public class AdminSecurityConfig {
     ) throws Exception {
         http
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/", "/upload", "/maintenance").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers(
                                 "/login",
                                 "/css/**", "/js/**", "/images/**",
