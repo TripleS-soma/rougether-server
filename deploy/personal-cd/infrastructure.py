@@ -227,6 +227,17 @@ def pipeline_policy(template_url, documents):
                 ssm + "managed-instance/*",
                 temp,
             ),
+            statement(
+                "lightsail:PutInstancePublicPorts",
+                f"arn:aws:lightsail:{REGION}:{ACCOUNT}:Instance/*",
+                {
+                    "StringEquals": {
+                        "aws:ResourceTag/Project": "Rougether",
+                        "aws:ResourceTag/Purpose": "TransientBlueGreen",
+                        "aws:RequestedRegion": REGION,
+                    }
+                },
+            ),
             statement("ssm:GetDocument", docs, common),
             statement(
                 [

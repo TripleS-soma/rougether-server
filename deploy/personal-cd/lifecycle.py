@@ -93,6 +93,24 @@ def provision(cf, ls, ssm, url, release):
         raise
 
 
+def ensure_private_ports(ls):
+    # CloudFormation은 빈 Ports 배열을 무시해 기본 포트를 남길 수 있다.
+    def exposed():
+        return any(
+            p["state"] == "open"
+            for p in ls.get_instance_port_states(instanceName=TEMP_NAME)["portStates"]
+        )
+
+    if not exposed():
+        return
+    ls.put_instance_public_ports(instanceName=TEMP_NAME, portInfos=[])
+    for _ in range(30):
+        time.sleep(2)
+        if not exposed():
+            return
+    raise RuntimeError("Temporary public ports remain open")
+
+
 def wait_for_node(cf, ls, ssm, release):
     for _ in range(220):
         stack = lookup(cf)
@@ -116,14 +134,12 @@ def wait_for_node(cf, ls, ssm, release):
         and re.fullmatch("i-[a-f0-9]{17}", machine)
         and ip in ipaddress.ip_network("172.26.0.0/16")
         and str(ip) != "172.26.10.189"
+        and labels.get("Project") == "Rougether"
         and labels.get("Purpose") == "TransientBlueGreen"
         and labels.get("Release") == release
-        and not any(
-            p["state"] == "open"
-            for p in ls.get_instance_port_states(instanceName=TEMP_NAME)["portStates"]
-        )
     ):
         raise RuntimeError("Temporary instance mismatch")
+    ensure_private_ports(ls)
     for _ in range(135):
         nodes = ssm.describe_instance_information(
             Filters=[{"Key": "ActivationIds", "Values": [labels["Activation"]]}]
