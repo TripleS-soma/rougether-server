@@ -105,6 +105,7 @@ def stack_policy(primary_arn):
             {
                 "Effect": "Deny",
                 "Action": [
+                    "lightsail:StartInstance",
                     "lightsail:DeleteInstance",
                     "lightsail:PutInstancePublicPorts",
                     "lightsail:TagResource",
@@ -119,7 +120,11 @@ def stack_policy(primary_arn):
             ),
             statement("lightsail:TagResource", instance, {"StringEquals": req}),
             statement(
-                ["lightsail:DeleteInstance", "lightsail:PutInstancePublicPorts"],
+                [
+                    "lightsail:StartInstance",
+                    "lightsail:DeleteInstance",
+                    "lightsail:PutInstancePublicPorts",
+                ],
                 instance,
                 {"StringEquals": tags},
             ),
