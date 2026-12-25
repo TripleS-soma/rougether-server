@@ -185,6 +185,22 @@ def pipeline_policy(template_url, documents):
                 role + AGENT_ROLE,
                 {"StringEquals": {"iam:PassedToService": "ssm.amazonaws.com"}},
             ),
+            # 태그가 있는 CreateActivation은 등록에 넘긴 에이전트 역할에서
+            # AddTagsToResource도 평가한다. 기존 관리 노드의 태그 변경은 허용하지 않는다.
+            statement(
+                "ssm:AddTagsToResource",
+                role + AGENT_ROLE,
+                {
+                    "StringEquals": {
+                        "aws:RequestTag/Project": "Rougether",
+                        "aws:RequestTag/Purpose": "TransientBlueGreen",
+                        "aws:RequestedRegion": REGION,
+                    },
+                    "ForAllValues:StringEquals": {
+                        "aws:TagKeys": ["Project", "Purpose", "Release"]
+                    },
+                },
+            ),
             statement(
                 "ssm:CreateActivation",
                 "*",
