@@ -53,6 +53,8 @@ llm:
   model: ${LLM_MODEL:gpt-5.6-luna}
   api-key: ${LLM_API_KEY:}
   timeout: ${LLM_TIMEOUT:30s}
+  vision-model: ${LLM_VISION_MODEL:meta/llama-3.2-90b-vision-instruct}
+  vision-timeout: ${LLM_VISION_TIMEOUT:60s}
   reasoning-effort: ${LLM_REASONING_EFFORT:low}
   json-mode: ${LLM_JSON_MODE:true}
 

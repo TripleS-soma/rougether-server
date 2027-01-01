@@ -83,6 +83,9 @@ public class AiServiceClient implements LlmClient, EmbeddingClient {
 
     @Override
     public String complete(LlmChatRequest request) {
+        if (!request.images().isEmpty()) {
+            throw new LlmException("내부 AI 서비스는 이미지 입력을 지원하지 않습니다", false);
+        }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", llm.model());
         body.put("systemPrompt", request.systemPrompt());

@@ -134,4 +134,13 @@ class AiServiceClientTest {
         return "{\"model\":\"embed-model\",\"vectors\":[" + String.join(",",
                 IntStream.range(0, count).mapToObj(i -> "[" + i + "," + (i + 1) + "]").toList()) + "]}";
     }
+
+    @Test
+    void 텍스트_전용_내부_서비스는_이미지를_조용히_누락하지_않는다() {
+        var request = LlmChatRequest.withImages(null, "캡처", java.util.List.of(
+                new LlmImagePart(new byte[]{1}, "image/png")));
+        assertThatThrownBy(() -> client.complete(request)).isInstanceOf(LlmException.class)
+                .hasMessageContaining("이미지");
+        server.verify();
+    }
 }

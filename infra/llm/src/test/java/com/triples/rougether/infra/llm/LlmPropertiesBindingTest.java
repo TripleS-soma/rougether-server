@@ -33,4 +33,16 @@ class LlmPropertiesBindingTest {
 
         assertThat(bind(Map.of("llm.embedding-dimensions", "")).embeddingDimensions()).isEqualTo(1024);
     }
+
+    @Test
+    void 비전_설정을_텍스트와_독립적으로_바인딩한다() {
+        LlmProperties defaults = bind(Map.of());
+        assertThat(defaults.visionModel()).isEqualTo("meta/llama-3.2-90b-vision-instruct");
+        assertThat(defaults.visionTimeout()).hasSeconds(60);
+
+        LlmProperties custom = bind(Map.of("llm.vision-model", "vision-test", "llm.vision-timeout", "75s"));
+        assertThat(custom.visionModel()).isEqualTo("vision-test");
+        assertThat(custom.visionTimeout()).hasSeconds(75);
+        assertThat(custom.timeout()).hasSeconds(30);
+    }
 }

@@ -1,10 +1,13 @@
 package com.triples.rougether.infra.llm;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,32 +34,40 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
     private static final String WHAT = "LLM API";
 
     private final RestClient restClient;
+    private final RestClient visionClient;
     private final LlmProperties properties;
     private final ObjectMapper objectMapper = JsonMapper.builder().build();
     private final Consumer<Duration> sleeper;
 
     @Autowired
     public OpenAiCompatibleLlmClient(LlmProperties properties) {
-        this(OpenAiHttpSupport.restClient(properties), properties, OpenAiHttpSupport::sleepQuietly);
+        this(properties, timeout -> OpenAiHttpSupport.restClient(properties, timeout), OpenAiHttpSupport::sleepQuietly);
     }
 
     // 테스트에서 MockRestServiceServer로 바인딩한 RestClient와 즉시 반환 sleeper를 주입하기 위한 생성자.
     OpenAiCompatibleLlmClient(RestClient restClient, LlmProperties properties, Consumer<Duration> sleeper) {
-        this.restClient = restClient;
+        this(properties, timeout -> restClient, sleeper);
+    }
+
+    OpenAiCompatibleLlmClient(LlmProperties properties, Function<Duration, RestClient> factory,
+                              Consumer<Duration> sleeper) {
+        this.restClient = factory.apply(properties.timeout());
+        this.visionClient = factory.apply(properties.visionTimeout());
         this.properties = properties;
         this.sleeper = sleeper;
     }
 
     @Override
     public String complete(LlmChatRequest request) {
+        RestClient client = request.images().isEmpty() ? restClient : visionClient;
         String body = buildBody(request);
-        return OpenAiHttpSupport.withRetry(properties, sleeper, log, WHAT, () -> callOnce(body));
+        return OpenAiHttpSupport.withRetry(properties, sleeper, log, WHAT, () -> callOnce(client, body));
     }
 
-    private String callOnce(String body) {
+    private String callOnce(RestClient client, String body) {
         String raw;
         try {
-            raw = restClient.post()
+            raw = client.post()
                     .uri(CHAT_COMPLETIONS_PATH)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + properties.apiKey())
                     .contentType(MediaType.APPLICATION_JSON)
@@ -71,14 +82,25 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
         return extractContent(raw);
     }
 
+    private List<Map<String, Object>> imageContent(LlmChatRequest request) {
+        List<Map<String, Object>> parts = new ArrayList<>();
+        parts.add(Map.of("type", "text", "text", request.userPrompt()));
+        for (LlmImagePart image : request.images()) {
+            String data = "data:" + image.mimeType() + ";base64," + Base64.getEncoder().encodeToString(image.content());
+            parts.add(Map.of("type", "image_url", "image_url", Map.of("url", data)));
+        }
+        return parts;
+    }
+
     private String buildBody(LlmChatRequest request) {
-        List<Map<String, String>> messages = request.systemPrompt() == null || request.systemPrompt().isBlank()
-                ? List.of(Map.of("role", "user", "content", request.userPrompt()))
-                : List.of(
-                        Map.of("role", "system", "content", request.systemPrompt()),
-                        Map.of("role", "user", "content", request.userPrompt()));
+        boolean vision = !request.images().isEmpty();
+        List<Map<String, Object>> messages = new ArrayList<>();
+        if (request.systemPrompt() != null && !request.systemPrompt().isBlank()) {
+            messages.add(Map.of("role", "system", "content", request.systemPrompt()));
+        }
+        messages.add(Map.of("role", "user", "content", vision ? imageContent(request) : request.userPrompt()));
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("model", properties.model());
+        payload.put("model", vision ? properties.visionModel() : properties.model());
         payload.put("messages", messages);
         // GPT-5 계열은 max_tokens 를 거부하고 max_completion_tokens 만 받는다(구형 모델도 이 이름을 받아들임).
         payload.put("max_completion_tokens", request.maxTokens() != null ? request.maxTokens() : properties.maxTokens());
@@ -86,7 +108,8 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
         if (temperature != null) {
             payload.put("temperature", temperature);
         }
-        if (properties.reasoningEffort() != null && !properties.reasoningEffort().isBlank()) {
+        // 텍스트 모델 전용 옵션을 비전 모델에 보내지 않는다.
+        if (!vision && properties.reasoningEffort() != null && !properties.reasoningEffort().isBlank()) {
             payload.put("reasoning_effort", properties.reasoningEffort());
         }
         if (properties.jsonMode()) {

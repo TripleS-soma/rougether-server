@@ -111,6 +111,8 @@ llm:
   base-url: ${LLM_BASE_URL:https://api.openai.com/v1}
   api-key: ${LLM_API_KEY:}
   timeout: ${LLM_TIMEOUT:30s}
+  vision-model: ${LLM_VISION_MODEL:meta/llama-3.2-90b-vision-instruct}
+  vision-timeout: ${LLM_VISION_TIMEOUT:60s}
   embedding-model: ${LLM_EMBEDDING_MODEL:text-embedding-3-large}
   embedding-dimensions: ${LLM_EMBEDDING_DIMENSIONS:1024}
 
