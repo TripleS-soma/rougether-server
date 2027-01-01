@@ -18,9 +18,13 @@ final class OpenAiHttpSupport {
     }
 
     static RestClient restClient(LlmProperties properties) {
-        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(properties.timeout()).build();
+        return restClient(properties, properties.timeout());
+    }
+
+    static RestClient restClient(LlmProperties properties, Duration timeout) {
+        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(timeout).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(properties.timeout());
+        requestFactory.setReadTimeout(timeout);
         return RestClient.builder()
                 .baseUrl(properties.baseUrl())
                 .requestFactory(requestFactory)

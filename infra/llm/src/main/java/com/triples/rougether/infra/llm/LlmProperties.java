@@ -2,6 +2,7 @@ package com.triples.rougether.infra.llm;
 
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 // OpenAI 호환 chat/completions 엔드포인트 설정. 기본값은 OpenAI GPT-5.6 저지연 변종(gpt-5.6-luna, reasoning low)이며,
@@ -30,5 +31,19 @@ public record LlmProperties(
         @DefaultValue("2") int maxRetries,
         @DefaultValue("1s") Duration retryBackoff,
         @DefaultValue("text-embedding-3-large") String embeddingModel,
-        @DefaultValue("1024") Integer embeddingDimensions) {
+        @DefaultValue("1024") Integer embeddingDimensions,
+        @DefaultValue("meta/llama-3.2-90b-vision-instruct") String visionModel,
+        @DefaultValue("60s") Duration visionTimeout) {
+
+    @ConstructorBinding
+    public LlmProperties {
+    }
+
+    public LlmProperties(String baseUrl, String model, String apiKey, Duration timeout, Double temperature,
+                         int maxTokens, boolean jsonMode, String reasoningEffort, int maxRetries,
+                         Duration retryBackoff, String embeddingModel, Integer embeddingDimensions) {
+        this(baseUrl, model, apiKey, timeout, temperature, maxTokens, jsonMode, reasoningEffort, maxRetries,
+                retryBackoff, embeddingModel, embeddingDimensions, "meta/llama-3.2-90b-vision-instruct",
+                Duration.ofSeconds(60));
+    }
 }

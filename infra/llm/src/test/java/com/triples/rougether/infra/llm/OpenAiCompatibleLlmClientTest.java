@@ -191,4 +191,62 @@ class OpenAiCompatibleLlmClientTest {
                 .isInstanceOf(LlmException.class);
         server.verify();
     }
+
+    @Test
+    void 이미지가_있을_때만_비전_모델과_전용_타임아웃을_사용한다() {
+        RestClient.Builder vision = RestClient.builder().baseUrl(BASE_URL);
+        MockRestServiceServer visionServer = MockRestServiceServer.bindTo(vision).build();
+        var settings = new LlmProperties(BASE_URL, "text-test", "test", Duration.ofSeconds(15),
+                null, 800, false, "low", 2, Duration.ofSeconds(1), "embed", 512,
+                "vision-test", Duration.ofSeconds(75));
+        var text = RestClient.builder().baseUrl(BASE_URL);
+        MockRestServiceServer textServer = MockRestServiceServer.bindTo(text).build();
+        var mixed = new OpenAiCompatibleLlmClient(settings, timeout -> {
+            if (timeout.equals(Duration.ofSeconds(75))) {
+                return vision.build();
+            }
+            assertThat(timeout).isEqualTo(Duration.ofSeconds(15));
+            return text.build();
+        }, sleeps::add);
+
+        visionServer.expect(requestTo(URL))
+                .andExpect(jsonPath("$.model").value("vision-test"))
+                .andExpect(jsonPath("$.messages[0].content").value("system"))
+                .andExpect(jsonPath("$.messages[1].content[0].type").value("text"))
+                .andExpect(jsonPath("$.messages[1].content[0].text").value("캡처 정리"))
+                .andExpect(jsonPath("$.messages[1].content[1].type").value("image_url"))
+                .andExpect(jsonPath("$.messages[1].content[1].image_url.url").value("data:image/png;base64,AQID"))
+                .andExpect(jsonPath("$.messages[1].content[2].image_url.url").value("data:image/jpeg;base64,/wA="))
+                .andExpect(jsonPath("$.reasoning_effort").doesNotExist())
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+        textServer.expect(requestTo(URL))
+                .andExpect(jsonPath("$.model").value("text-test"))
+                .andExpect(jsonPath("$.messages[0].content").value("텍스트"))
+                .andExpect(jsonPath("$.reasoning_effort").value("low"))
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+
+        mixed.complete(LlmChatRequest.withImages("system", "캡처 정리", List.of(
+                new LlmImagePart(new byte[]{1, 2, 3}, "image/png"),
+                new LlmImagePart(new byte[]{-1, 0}, "image/jpeg"))));
+        mixed.complete(LlmChatRequest.withImages(null, "텍스트", List.of()));
+        visionServer.verify();
+        textServer.verify();
+    }
+
+    @Test
+    void 이미지도_같은_재시도_정책을_사용하고_stub은_호출하지_않는다() {
+        var request = LlmChatRequest.withImages(null, "요약", List.of(
+                new LlmImagePart(new byte[]{1}, "image/png")));
+        server.expect(requestTo(URL)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+        server.expect(requestTo(URL))
+                .andExpect(jsonPath("$.messages[0].content[1].image_url.url").value("data:image/png;base64,AQ=="))
+                .andRespond(withSuccess(OK_BODY, MediaType.APPLICATION_JSON));
+        client.complete(request);
+        server.verify();
+        assertThat(sleeps).containsExactly(Duration.ofSeconds(1));
+
+        var stub = new StubLlmClient(new org.springframework.mock.env.MockEnvironment());
+        assertThat(stub.isAvailable()).isFalse();
+        assertThat(stub.complete(request)).isEqualTo(StubLlmClient.STUB_RESPONSE);
+    }
 }
